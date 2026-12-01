@@ -42,7 +42,7 @@ final class SubsonicClient {
     }
 
     func artists() async throws -> [ArtistSummary] {
-        let root = try await requestDictionary(path: "getArtists")
+        let root = try await requestDictionary(path: "getArtists", cachePolicy: .reloadIgnoringLocalCacheData)
         guard let artistsContainer = root["artists"] as? [String: Any] else {
             throw SubsonicClientError.missingPayload("artists")
         }

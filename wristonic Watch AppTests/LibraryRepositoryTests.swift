@@ -77,6 +77,34 @@ final class LibraryRepositoryTests: XCTestCase {
         XCTAssertEqual(transport.requests.filter { $0.url?.lastPathComponent == "getArtists.view" }.count, 2)
     }
 
+    func testArtistsBackgroundRefreshKeepsCacheOnFailureAndAppliesEmptyResult() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let cacheStore = JSONFileStore<CachedLibrarySnapshot>(url: root.appendingPathComponent("cache.json"))
+        let transport = RecordingTransport()
+        transport.dataResponses["getArtists"] = Data(DemoMode.artistsPayload.utf8)
+        let repository = LibraryRepository(
+            cacheStore: cacheStore,
+            settingsStore: makeSettingsStore(name: UUID().uuidString),
+            clientProvider: { try makeClient(using: transport) },
+            downloadRecordsProvider: { [] }
+        )
+
+        let initial = try await repository.artists()
+        XCTAssertFalse(initial.isEmpty)
+
+        transport.dataResponses["getArtists"] = nil
+        try await repository.refreshArtistsInBackground()?.value
+        XCTAssertEqual(repository.cachedSnapshot.artists, initial)
+
+        transport.dataResponses["getArtists"] = Data("""
+        { "subsonic-response": { "status": "ok", "artists": { "index": [] } } }
+        """.utf8)
+        try await repository.refreshArtistsInBackground()?.value
+
+        XCTAssertTrue(repository.cachedSnapshot.artists.isEmpty)
+        XCTAssertEqual(transport.requests.map(\.cachePolicy), Array(repeating: .reloadIgnoringLocalCacheData, count: 3))
+    }
+
     func testArtistAlbumsForceRefreshUpdatesCachedList() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

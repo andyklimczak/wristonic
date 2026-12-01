@@ -88,9 +88,7 @@ struct ArtistsView: View {
     }
 
     private func syncArtistsFromCache() {
-        if !environment.repository.cachedSnapshot.artists.isEmpty {
-            artists = environment.repository.cachedSnapshot.artists
-        }
+        artists = environment.repository.cachedSnapshot.artists
     }
 
     private func prefetchArtistArtworkIfNeeded() {
