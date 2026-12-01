@@ -61,7 +61,7 @@ struct AlbumsView: View {
             await loadAlbums()
         }
         .refreshable {
-            await loadAlbums(forceRefresh: true)
+            await loadAlbums()
         }
         .onChange(of: environment.settingsStore.settings.albumSortMode) { _, _ in
             Task { await loadAlbums() }
@@ -71,39 +71,34 @@ struct AlbumsView: View {
         }
     }
 
-    private func loadAlbums(forceRefresh: Bool = true) async {
-        guard forceRefresh, !environment.settingsStore.settings.offlineOnly else {
-            await loadAlbumsFromRepository(forceRefresh: forceRefresh)
-            return
-        }
-
-        syncAlbumsFromCache()
+    private func loadAlbums() async {
+        let requestedSort = sortMode
+        let offlineOnly = environment.settingsStore.settings.offlineOnly
+        let repository = environment.repository
+        albums = offlineOnly ? [] : repository.cachedSnapshot.albumsBySort[requestedSort.rawValue] ?? []
         isLoading = albums.isEmpty
+        errorMessage = nil
+
+        let result: Result<[AlbumSummary], Error>
         do {
-            try await environment.repository.refreshAlbumsInBackground(sortMode: sortMode)?.value
-            syncAlbumsFromCache()
-            errorMessage = nil
+            if offlineOnly {
+                result = .success(try await repository.albums(sortMode: requestedSort))
+            } else {
+                try await repository.refreshAlbumsInBackground(sortMode: requestedSort)?.value
+                result = .success(repository.cachedSnapshot.albumsBySort[requestedSort.rawValue] ?? [])
+            }
         } catch {
+            result = .failure(error)
+        }
+
+        guard requestedSort == sortMode, offlineOnly == environment.settingsStore.settings.offlineOnly else { return }
+        switch result {
+        case .success(let refreshedAlbums):
+            albums = refreshedAlbums
+        case .failure(let error):
             errorMessage = error.localizedDescription
         }
         isLoading = false
-    }
-
-    private func loadAlbumsFromRepository(forceRefresh: Bool) async {
-        isLoading = true
-        do {
-            albums = try await environment.repository.albums(sortMode: sortMode, forceRefresh: forceRefresh)
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-        isLoading = false
-    }
-
-    private func syncAlbumsFromCache() {
-        if let cached = environment.repository.cachedSnapshot.albumsBySort[sortMode.rawValue], !cached.isEmpty {
-            albums = cached
-        }
     }
 
     private var sortModeBinding: Binding<AlbumSortMode> {

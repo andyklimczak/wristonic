@@ -52,6 +52,40 @@ final class LibraryRepositoryTests: XCTestCase {
         XCTAssertEqual(transport.requests.filter { $0.url?.lastPathComponent == "getAlbumList2.view" }.count, 2)
     }
 
+    func testAlbumBackgroundRefreshKeepsCacheOnFailureAndAppliesEmptyResultForSelectedSort() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let cacheStore = JSONFileStore<CachedLibrarySnapshot>(url: root.appendingPathComponent("cache.json"))
+        let transport = RecordingTransport()
+        transport.dataResponses["getAlbumList2"] = Data(DemoMode.albumListPayload.utf8)
+        let repository = LibraryRepository(
+            cacheStore: cacheStore,
+            settingsStore: makeSettingsStore(name: UUID().uuidString),
+            clientProvider: { try makeClient(using: transport) },
+            downloadRecordsProvider: { [] }
+        )
+        let sort = AlbumSortMode.recentlyAdded
+        let initial = try await repository.albums(sortMode: sort)
+        let alphabetical = try await repository.albums(sortMode: .alphabeticalByName)
+        XCTAssertFalse(initial.isEmpty)
+
+        transport.dataResponses["getAlbumList2"] = nil
+        try await repository.refreshAlbumsInBackground(sortMode: sort)?.value
+        XCTAssertEqual(repository.cachedSnapshot.albumsBySort[sort.rawValue], initial)
+
+        transport.dataResponses["getAlbumList2"] = Data("""
+        { "subsonic-response": { "status": "ok", "albumList2": { "album": [] } } }
+        """.utf8)
+        try await repository.refreshAlbumsInBackground(sortMode: sort)?.value
+
+        XCTAssertEqual(repository.cachedSnapshot.albumsBySort[sort.rawValue], [])
+        XCTAssertEqual(repository.cachedSnapshot.albumsBySort[AlbumSortMode.alphabeticalByName.rawValue], alphabetical)
+        XCTAssertEqual(transport.requests.map(\.cachePolicy), Array(repeating: .reloadIgnoringLocalCacheData, count: 4))
+
+        transport.dataResponses["getAlbumList2"] = nil
+        let fallback = try await repository.albums(sortMode: sort, forceRefresh: true)
+        XCTAssertTrue(fallback.isEmpty)
+    }
+
     func testArtistsForceRefreshUpdatesCachedList() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

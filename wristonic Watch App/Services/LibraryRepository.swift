@@ -100,7 +100,7 @@ final class LibraryRepository: ObservableObject {
         if settingsStore.settings.offlineOnly {
             return offlineAlbums(sortMode: sortMode)
         }
-        if !forceRefresh, let cached = cachedSnapshot.albumsBySort[sortMode.rawValue], !cached.isEmpty {
+        if !forceRefresh, let cached = cachedSnapshot.albumsBySort[sortMode.rawValue] {
             return cached
         }
         do {
@@ -110,7 +110,7 @@ final class LibraryRepository: ObservableObject {
             persistCachedSnapshot()
             return albums
         } catch {
-            if let cached = cachedSnapshot.albumsBySort[sortMode.rawValue], !cached.isEmpty {
+            if let cached = cachedSnapshot.albumsBySort[sortMode.rawValue] {
                 return cached
             }
             throw error

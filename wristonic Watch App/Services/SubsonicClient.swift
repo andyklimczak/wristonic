@@ -100,7 +100,8 @@ final class SubsonicClient {
                 URLQueryItem(name: "type", value: sortMode.subsonicType),
                 URLQueryItem(name: "size", value: "200"),
                 URLQueryItem(name: "offset", value: "0")
-            ]
+            ],
+            cachePolicy: .reloadIgnoringLocalCacheData
         )
         guard let albumList = root["albumList2"] as? [String: Any] else {
             throw SubsonicClientError.missingPayload("albumList2")
