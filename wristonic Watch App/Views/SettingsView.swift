@@ -59,6 +59,10 @@ struct SettingsView: View {
                 Button("Clear Server", role: .destructive) {
                     showClearServerConfirmation = true
                 }
+            } footer: {
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    Text("Version \(version)")
+                }
             }
         }
         .navigationTitle("Settings")
