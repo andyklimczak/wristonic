@@ -5,8 +5,10 @@ struct PlaylistsView: View {
     @State private var playlists: [PlaylistSummary] = []
     @State private var errorMessage: String?
     @State private var isLoading = false
+    @State private var loadedOfflineMode: Bool?
 
     var body: some View {
+        let offlineOnly = environment.settingsStore.settings.offlineOnly
         List {
             if isLoading && playlists.isEmpty {
                 ProgressView()
@@ -14,7 +16,7 @@ struct PlaylistsView: View {
                 Text(errorMessage)
                     .foregroundStyle(.red)
             } else if playlists.isEmpty {
-                Text(environment.settingsStore.settings.offlineOnly ? "No cached playlists." : "No playlists found.")
+                Text(offlineOnly ? "No cached playlists." : "No playlists found.")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(playlists) { playlist in
@@ -32,29 +34,35 @@ struct PlaylistsView: View {
             }
         }
         .navigationTitle("Playlists")
-        .task {
+        .task(id: offlineOnly) {
+            guard loadedOfflineMode != offlineOnly else { return }
             await loadPlaylists()
+            if !Task.isCancelled {
+                loadedOfflineMode = offlineOnly
+            }
         }
         .refreshable {
-            await loadPlaylists(forceRefresh: true)
-        }
-        .onChange(of: environment.settingsStore.settings.offlineOnly) { _, _ in
-            Task { await loadPlaylists() }
+            await loadPlaylists()
         }
     }
 
-    private func loadPlaylists(forceRefresh: Bool = false) async {
-        if playlists.isEmpty {
-            playlists = environment.repository.cachedSnapshot.playlists
-        }
+    private func loadPlaylists() async {
+        guard !Task.isCancelled else { return }
+
+        let repository = environment.repository
+        playlists = repository.cachedSnapshot.playlists
         isLoading = true
+        defer { isLoading = false }
+
         do {
-            playlists = try await environment.repository.playlists(forceRefresh: forceRefresh)
+            let refreshed = try await repository.playlists()
+            guard !Task.isCancelled else { return }
+            playlists = refreshed
             errorMessage = nil
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
-        isLoading = false
     }
 
     private func playlistCoverArtURL(for playlist: PlaylistSummary) -> URL? {

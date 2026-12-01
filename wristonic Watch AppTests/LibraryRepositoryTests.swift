@@ -257,6 +257,40 @@ final class LibraryRepositoryTests: XCTestCase {
         XCTAssertEqual(repository.cachedSnapshot.playlistDetails["playlist-1"]?.playlist.name, "Run")
     }
 
+    func testOnlinePlaylistListRefreshesEvenWhenCached() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let cacheStore = JSONFileStore<CachedLibrarySnapshot>(url: root.appendingPathComponent("cache.json"))
+        let transport = RecordingTransport()
+        transport.dataResponses["getPlaylists"] = Data(DemoMode.playlistsPayload.utf8)
+        let repository = LibraryRepository(
+            cacheStore: cacheStore,
+            settingsStore: makeSettingsStore(name: UUID().uuidString),
+            clientProvider: { try makeClient(using: transport) },
+            downloadRecordsProvider: { [] }
+        )
+
+        let initial = try await repository.playlists()
+        XCTAssertEqual(initial.map(\.id), ["playlist-1", "playlist-2"])
+        transport.dataResponses["getPlaylists"] = Data("""
+        { "subsonic-response": { "status": "ok", "playlists": {
+          "playlist": [{ "id": "playlist-3", "name": "Fresh Mix" }]
+        } } }
+        """.utf8)
+        let refreshed = try await repository.playlists()
+
+        XCTAssertEqual(refreshed.map(\.id), ["playlist-3"])
+        XCTAssertEqual(repository.cachedSnapshot.playlists, refreshed)
+        XCTAssertEqual(transport.requests.map { $0.url?.lastPathComponent }, ["getPlaylists.view", "getPlaylists.view"])
+        XCTAssertEqual(transport.requests.last?.cachePolicy, .reloadIgnoringLocalCacheData)
+
+        transport.dataResponses["getPlaylists"] = Data("""
+        { "subsonic-response": { "status": "ok", "playlists": {} } }
+        """.utf8)
+        let empty = try await repository.playlists()
+        XCTAssertTrue(empty.isEmpty)
+        XCTAssertTrue(repository.cachedSnapshot.playlists.isEmpty)
+    }
+
     func testOnlinePlaylistDetailFetchesTrackChangesEvenWhenCached() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let cacheStore = JSONFileStore<CachedLibrarySnapshot>(url: root.appendingPathComponent("cache.json"))

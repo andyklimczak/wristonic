@@ -111,7 +111,7 @@ final class SubsonicClient {
     }
 
     func playlists() async throws -> [PlaylistSummary] {
-        let root = try await requestDictionary(path: "getPlaylists")
+        let root = try await requestDictionary(path: "getPlaylists", cachePolicy: .reloadIgnoringLocalCacheData)
         guard let playlistsContainer = root["playlists"] as? [String: Any] else {
             throw SubsonicClientError.missingPayload("playlists")
         }

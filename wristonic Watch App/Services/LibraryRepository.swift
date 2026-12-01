@@ -175,14 +175,12 @@ final class LibraryRepository: ObservableObject {
         }
     }
 
-    func playlists(forceRefresh: Bool = false) async throws -> [PlaylistSummary] {
+    func playlists() async throws -> [PlaylistSummary] {
         if settingsStore.settings.offlineOnly {
             return cachedSnapshot.playlists
         }
-        if !forceRefresh, !cachedSnapshot.playlists.isEmpty {
-            return cachedSnapshot.playlists
-        }
         let playlists = try await clientProvider().playlists()
+        try Task.checkCancellation()
         cachedSnapshot.playlists = playlists
         cachedSnapshot.lastUpdatedAt = Date()
         persistCachedSnapshot()
