@@ -7,7 +7,7 @@ struct AlbumDetailView: View {
 
     @State private var albumDetail: AlbumDetail?
     @State private var errorMessage: String?
-    @State private var isLoading = false
+    @State private var loadedAlbumID: String?
     @State private var showNowPlaying = false
     @State private var nowPlayingLaunchContext: NowPlayingLaunchContext?
     @State private var showDeleteDownloadConfirmation = false
@@ -22,11 +22,11 @@ struct AlbumDetailView: View {
             } else if let initialAlbum {
                 header(album: initialAlbum, detailText: summaryDetailText(for: initialAlbum))
                 tracksLoadingSection()
-            } else if isLoading {
-                ProgressView()
             } else if let errorMessage {
                 Text(errorMessage)
                     .foregroundStyle(.red)
+            } else {
+                ProgressView()
             }
         }
         .navigationTitle(initialAlbum?.name ?? "Album")
@@ -210,22 +210,21 @@ struct AlbumDetailView: View {
     }
 
     private func loadAlbum() async {
-        if albumDetail?.album.id == albumID {
-            return
-        }
-        if let cachedDetail = environment.repository.cachedSnapshot.albumDetails[albumID] {
-            albumDetail = cachedDetail
-            errorMessage = nil
-            return
-        }
-        isLoading = true
+        guard loadedAlbumID != albumID, !Task.isCancelled else { return }
+
+        let repository = environment.repository
+        albumDetail = repository.storedAlbumDetail(for: albumID)
+        errorMessage = nil
+
         do {
-            albumDetail = try await environment.repository.albumDetail(albumID: albumID)
-            errorMessage = nil
+            let detail = try await repository.albumDetail(albumID: albumID)
+            guard !Task.isCancelled else { return }
+            albumDetail = detail
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
-        isLoading = false
+        loadedAlbumID = albumID
     }
 
     private func durationString(_ duration: TimeInterval) -> String {

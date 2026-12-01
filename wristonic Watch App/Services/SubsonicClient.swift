@@ -64,7 +64,11 @@ final class SubsonicClient {
     }
 
     func album(id: String) async throws -> AlbumDetail {
-        let root = try await requestDictionary(path: "getAlbum", queryItems: [URLQueryItem(name: "id", value: id)])
+        let root = try await requestDictionary(
+            path: "getAlbum",
+            queryItems: [URLQueryItem(name: "id", value: id)],
+            cachePolicy: .reloadIgnoringLocalCacheData
+        )
         guard let album = root["album"] as? [String: Any] else {
             throw SubsonicClientError.missingPayload("album")
         }
@@ -201,9 +205,14 @@ final class SubsonicClient {
         )
     }
 
-    private func requestDictionary(path: String, queryItems: [URLQueryItem] = [], timeoutInterval: TimeInterval? = nil) async throws -> [String: Any] {
+    private func requestDictionary(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        timeoutInterval: TimeInterval? = nil,
+        cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy
+    ) async throws -> [String: Any] {
         let url = authenticatedURL(path: path, queryItems: queryItems)
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: cachePolicy)
         if let timeoutInterval {
             request.timeoutInterval = timeoutInterval
         }

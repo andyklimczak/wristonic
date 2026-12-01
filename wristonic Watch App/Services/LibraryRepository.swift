@@ -141,29 +141,35 @@ final class LibraryRepository: ObservableObject {
         }
     }
 
-    func albumDetail(albumID: String, forceRefresh: Bool = false) async throws -> AlbumDetail {
-        let localDetail = downloadRecordsProvider()
+    func storedAlbumDetail(for albumID: String) -> AlbumDetail? {
+        let cachedDetail = cachedSnapshot.albumDetails[albumID]
+        if !settingsStore.settings.offlineOnly, let cachedDetail {
+            return cachedDetail
+        }
+        return downloadRecordsProvider()
             .first(where: { $0.album.id == albumID && !$0.tracks.isEmpty })
-            .map { AlbumDetail(album: $0.album, tracks: $0.tracks) }
+            .map { AlbumDetail(album: $0.album, tracks: $0.tracks) } ?? cachedDetail
+    }
 
-        if settingsStore.settings.offlineOnly, let localDetail {
-            return localDetail
+    func albumDetail(albumID: String) async throws -> AlbumDetail {
+        if settingsStore.settings.offlineOnly {
+            guard let detail = storedAlbumDetail(for: albumID) else {
+                throw SubsonicClientError.missingPayload("album")
+            }
+            return detail
         }
-        if !forceRefresh, let cached = cachedSnapshot.albumDetails[albumID] {
-            return cached
-        }
-        if !forceRefresh, let localDetail {
-            return localDetail
-        }
+
         do {
             let detail = try await clientProvider().album(id: albumID)
+            try Task.checkCancellation()
             cachedSnapshot.albumDetails[albumID] = detail
             cachedSnapshot.lastUpdatedAt = Date()
             persistCachedSnapshot()
             return detail
         } catch {
-            if let localDetail {
-                return localDetail
+            try Task.checkCancellation()
+            if let detail = storedAlbumDetail(for: albumID) {
+                return detail
             }
             throw error
         }

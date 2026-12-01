@@ -139,6 +139,66 @@ final class LibraryRepositoryTests: XCTestCase {
         XCTAssertEqual(detail.tracks.first?.title, "First Light")
     }
 
+    func testOnlineAlbumDetailFetchesAddedTrackEvenWhenCached() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let cacheStore = JSONFileStore<CachedLibrarySnapshot>(url: root.appendingPathComponent("cache.json"))
+        let transport = RecordingTransport()
+        transport.dataResponses["getAlbum"] = Data("""
+        {
+          "subsonic-response": {
+            "status": "ok",
+            "album": {
+              "id": "album-1", "name": "Analog Dawn", "songCount": 1,
+              "song": [{ "id": "track-1", "title": "First Light", "track": 1 }]
+            }
+          }
+        }
+        """.utf8)
+        let repository = LibraryRepository(
+            cacheStore: cacheStore,
+            settingsStore: makeSettingsStore(name: UUID().uuidString),
+            clientProvider: { try makeClient(using: transport) },
+            downloadRecordsProvider: { [] }
+        )
+
+        _ = try await repository.albumDetail(albumID: "album-1")
+        transport.dataResponses["getAlbum"] = Data(try XCTUnwrap(DemoMode.albumPayloads["album-1"]).utf8)
+
+        XCTAssertEqual(repository.storedAlbumDetail(for: "album-1")?.tracks.map(\.id), ["track-1"])
+        let refreshed = try await repository.albumDetail(albumID: "album-1")
+
+        XCTAssertEqual(refreshed.tracks.map(\.id), ["track-1", "track-2"])
+        XCTAssertEqual(repository.storedAlbumDetail(for: "album-1"), refreshed)
+        XCTAssertEqual(transport.requests.map { $0.url?.lastPathComponent }, ["getAlbum.view", "getAlbum.view"])
+        XCTAssertEqual(transport.requests.last?.cachePolicy, .reloadIgnoringLocalCacheData)
+
+        transport.dataResponses["getAlbum"] = nil
+        let fallback = try await repository.albumDetail(albumID: "album-1")
+
+        XCTAssertEqual(fallback, refreshed)
+        XCTAssertEqual(repository.storedAlbumDetail(for: "album-1"), refreshed)
+    }
+
+    func testOfflineOnlyAlbumDetailDoesNotFetchUncachedAlbum() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let cacheStore = JSONFileStore<CachedLibrarySnapshot>(url: root.appendingPathComponent("cache.json"))
+        let transport = RecordingTransport()
+        transport.dataResponses["getAlbum"] = Data(try XCTUnwrap(DemoMode.albumPayloads["album-1"]).utf8)
+        let repository = LibraryRepository(
+            cacheStore: cacheStore,
+            settingsStore: makeSettingsStore(name: UUID().uuidString, offlineOnly: true),
+            clientProvider: { try makeClient(using: transport) },
+            downloadRecordsProvider: { [] }
+        )
+
+        do {
+            _ = try await repository.albumDetail(albumID: "album-1")
+            XCTFail("Expected no album detail without cached data or a download")
+        } catch SubsonicClientError.missingPayload("album") {
+            XCTAssertTrue(transport.requests.isEmpty)
+        }
+    }
+
     func testDownloadedAlbumDetailFallsBackToLocalTracksWhenServerFetchFails() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -168,8 +228,9 @@ final class LibraryRepositoryTests: XCTestCase {
             downloadRecordsProvider: { [record] }
         )
 
-        let detail = try await repository.albumDetail(albumID: "album-1", forceRefresh: true)
+        let detail = try await repository.albumDetail(albumID: "album-1")
 
+        XCTAssertEqual(transport.requests.map { $0.url?.lastPathComponent }, ["getAlbum.view"])
         XCTAssertEqual(detail.album.name, "Analog Dawn")
         XCTAssertEqual(detail.tracks.map(\.title), ["First Light"])
     }
