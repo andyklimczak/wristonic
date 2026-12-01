@@ -257,6 +257,44 @@ final class LibraryRepositoryTests: XCTestCase {
         XCTAssertEqual(repository.cachedSnapshot.playlistDetails["playlist-1"]?.playlist.name, "Run")
     }
 
+    func testOnlinePlaylistDetailFetchesTrackChangesEvenWhenCached() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let cacheStore = JSONFileStore<CachedLibrarySnapshot>(url: root.appendingPathComponent("cache.json"))
+        let transport = RecordingTransport()
+        transport.dataResponses["getPlaylist"] = Data("""
+        {
+          "subsonic-response": {
+            "status": "ok",
+            "playlist": {
+              "id": "playlist-1", "name": "Run", "songCount": 3,
+              "entry": [{ "id": "track-2" }, { "id": "track-1" }, { "id": "track-removed" }]
+            }
+          }
+        }
+        """.utf8)
+        let repository = LibraryRepository(
+            cacheStore: cacheStore,
+            settingsStore: makeSettingsStore(name: UUID().uuidString),
+            clientProvider: { try makeClient(using: transport) },
+            downloadRecordsProvider: { [] }
+        )
+
+        _ = try await repository.playlistDetail(playlistID: "playlist-1")
+        transport.dataResponses["getPlaylist"] = Data(try XCTUnwrap(DemoMode.playlistPayloads["playlist-1"]).utf8)
+
+        XCTAssertEqual(repository.storedPlaylistDetail(for: "playlist-1")?.tracks.map(\.id), ["track-2", "track-1", "track-removed"])
+        let refreshed = try await repository.playlistDetail(playlistID: "playlist-1")
+
+        XCTAssertEqual(refreshed.tracks.map(\.id), ["track-1", "track-2", "track-3", "track-4"])
+        XCTAssertEqual(repository.storedPlaylistDetail(for: "playlist-1"), refreshed)
+        XCTAssertEqual(transport.requests.map { $0.url?.lastPathComponent }, ["getPlaylist.view", "getPlaylist.view"])
+        XCTAssertEqual(transport.requests.last?.cachePolicy, .reloadIgnoringLocalCacheData)
+
+        transport.dataResponses["getPlaylist"] = nil
+        let fallback = try await repository.playlistDetail(playlistID: "playlist-1")
+        XCTAssertEqual(fallback, refreshed)
+    }
+
     func testOfflineOnlyPlaylistDetailFiltersToDownloadedTracks() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -292,10 +330,11 @@ final class LibraryRepositoryTests: XCTestCase {
             lastPlayedAt: Date()
         )
 
+        let transport = RecordingTransport()
         let repository = LibraryRepository(
             cacheStore: cacheStore,
             settingsStore: settingsStore,
-            clientProvider: { try makeClient() },
+            clientProvider: { try makeClient(using: transport) },
             downloadRecordsProvider: { [record] }
         )
         await repository.loadCachedSnapshot()
@@ -305,6 +344,8 @@ final class LibraryRepositoryTests: XCTestCase {
 
         XCTAssertEqual(playlists.map(\.name), ["Run"])
         XCTAssertEqual(offlineDetail.tracks.map(\.id), ["track-1"])
+        XCTAssertEqual(repository.storedPlaylistDetail(for: "playlist-1"), offlineDetail)
+        XCTAssertTrue(transport.requests.isEmpty)
     }
 
     private static func albumListPayload(withLeadingAlbumID albumID: String, name: String) -> String {

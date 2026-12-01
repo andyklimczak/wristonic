@@ -76,7 +76,7 @@ struct PlaylistDetailView: View {
 
     @State private var playlistDetail: PlaylistDetail?
     @State private var errorMessage: String?
-    @State private var isLoading = false
+    @State private var loadedPlaylistID: String?
     @State private var showNowPlaying = false
     @State private var nowPlayingLaunchContext: NowPlayingLaunchContext?
     @State private var showDeleteDownloadConfirmation = false
@@ -91,11 +91,11 @@ struct PlaylistDetailView: View {
             } else if let initialPlaylist {
                 header(playlist: initialPlaylist, detailText: summaryDetailText(for: initialPlaylist))
                 tracksLoadingSection()
-            } else if isLoading {
-                ProgressView()
             } else if let errorMessage {
                 Text(errorMessage)
                     .foregroundStyle(.red)
+            } else {
+                ProgressView()
             }
         }
         .navigationTitle(initialPlaylist?.name ?? "Playlist")
@@ -278,23 +278,21 @@ struct PlaylistDetailView: View {
     }
 
     private func loadPlaylist() async {
-        if playlistDetail?.playlist.id == playlistID {
-            return
-        }
-        if !environment.settingsStore.settings.offlineOnly,
-           let cachedDetail = environment.repository.cachedSnapshot.playlistDetails[playlistID] {
-            playlistDetail = cachedDetail
-            errorMessage = nil
-            return
-        }
-        isLoading = true
+        guard loadedPlaylistID != playlistID, !Task.isCancelled else { return }
+
+        let repository = environment.repository
+        playlistDetail = repository.storedPlaylistDetail(for: playlistID)
+        errorMessage = nil
+
         do {
-            playlistDetail = try await environment.repository.playlistDetail(playlistID: playlistID)
-            errorMessage = nil
+            let detail = try await repository.playlistDetail(playlistID: playlistID)
+            guard !Task.isCancelled else { return }
+            playlistDetail = detail
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
-        isLoading = false
+        loadedPlaylistID = playlistID
     }
 
     private func playlistCoverArtURL(for playlist: PlaylistSummary) -> URL? {

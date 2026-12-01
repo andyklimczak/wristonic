@@ -189,27 +189,30 @@ final class LibraryRepository: ObservableObject {
         return playlists
     }
 
-    func playlistDetail(playlistID: String, forceRefresh: Bool = false) async throws -> PlaylistDetail {
-        let cachedDetail = cachedSnapshot.playlistDetails[playlistID]
+    func storedPlaylistDetail(for playlistID: String) -> PlaylistDetail? {
+        guard let detail = cachedSnapshot.playlistDetails[playlistID] else { return nil }
+        return settingsStore.settings.offlineOnly ? offlinePlaylistDetail(detail) : detail
+    }
 
+    func playlistDetail(playlistID: String) async throws -> PlaylistDetail {
         if settingsStore.settings.offlineOnly {
-            if let cachedDetail {
-                return offlinePlaylistDetail(cachedDetail)
+            guard let detail = storedPlaylistDetail(for: playlistID) else {
+                throw SubsonicClientError.missingPayload("playlist")
             }
-            throw SubsonicClientError.missingPayload("playlist")
+            return detail
         }
-        if !forceRefresh, let cachedDetail {
-            return cachedDetail
-        }
+
         do {
             let detail = try await clientProvider().playlist(id: playlistID)
+            try Task.checkCancellation()
             cachedSnapshot.playlistDetails[playlistID] = detail
             cachedSnapshot.lastUpdatedAt = Date()
             persistCachedSnapshot()
             return detail
         } catch {
-            if let cachedDetail {
-                return cachedDetail
+            try Task.checkCancellation()
+            if let detail = storedPlaylistDetail(for: playlistID) {
+                return detail
             }
             throw error
         }
