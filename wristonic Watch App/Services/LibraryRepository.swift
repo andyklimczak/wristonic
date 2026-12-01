@@ -124,7 +124,7 @@ final class LibraryRepository: ObservableObject {
                 .map(\.album)
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
-        if !forceRefresh, let cached = cachedSnapshot.albumsByArtist[artistID], !cached.isEmpty {
+        if !forceRefresh, let cached = cachedSnapshot.albumsByArtist[artistID] {
             return cached
         }
         do {
@@ -134,7 +134,7 @@ final class LibraryRepository: ObservableObject {
             persistCachedSnapshot()
             return albums
         } catch {
-            if let cached = cachedSnapshot.albumsByArtist[artistID], !cached.isEmpty {
+            if let cached = cachedSnapshot.albumsByArtist[artistID] {
                 return cached
             }
             throw error

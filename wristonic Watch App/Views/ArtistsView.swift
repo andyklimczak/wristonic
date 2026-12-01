@@ -289,7 +289,7 @@ struct ArtistDetailView: View {
     }
 
     private func syncAlbumsFromCache() {
-        if let cached = environment.repository.cachedSnapshot.albumsByArtist[artist.id], !cached.isEmpty {
+        if let cached = environment.repository.cachedSnapshot.albumsByArtist[artist.id] {
             albums = environment.settingsStore.settings.artistAlbumSortMode.sorted(cached)
         }
     }
