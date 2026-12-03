@@ -199,6 +199,174 @@ final class PlaybackTimelineTests: XCTestCase {
 
 @MainActor
 final class PlaybackCoordinatorTests: XCTestCase {
+    func testDownloadedTracksAdvanceWithoutRestartingPlayerOrAudioSession() async throws {
+        let session = FakeAudioSessionManager()
+        let player = RecordingPlayer()
+        var validations = 0
+        let harness = try await makePlaybackCoordinatorHarness(
+            audioSessionManager: session,
+            validateAudio: { url in
+                validations += 1
+                try await LocalAudioFile.validate(url)
+            },
+            player: player, trackCount: 3
+        )
+        defer { harness.coordinator.stop() }
+        await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
+        try await waitForTestCondition { player.items().count == 2 }
+        XCTAssertEqual(validations, 2, "Validate the successor before the current track ends")
+        let firstItem = try XCTUnwrap(player.currentItem)
+        let secondItem = player.items()[1]
+        let pauseCount = player.pauseCount
+        let replacementCount = player.replacementCount
+
+        // Model the audio engine advancing even if the end notification hasn't
+        // been delivered to the app. KVO must adopt the already-playing item.
+        player.advanceToNextItem()
+        try await waitForTestCondition { harness.coordinator.currentIndex == 1 && player.items().count == 2 }
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: firstItem)
+        await Task.yield()
+        XCTAssertTrue(player.currentItem === secondItem)
+        XCTAssertEqual(harness.coordinator.currentTrack?.id, harness.albumDetail.tracks[1].id)
+        XCTAssertEqual(session.activationCount, 1)
+        XCTAssertEqual(player.plays.count, 1)
+        XCTAssertEqual(player.pauseCount, pauseCount)
+        XCTAssertEqual(player.replacementCount, replacementCount)
+        XCTAssertNil(harness.coordinator.lastError)
+
+        // Exercise the opposite notification ordering on the next boundary.
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: secondItem)
+        try await waitForTestCondition { harness.coordinator.currentIndex == 2 }
+        XCTAssertEqual(session.activationCount, 1)
+        XCTAssertEqual(player.plays.count, 1)
+        XCTAssertEqual(player.items().count, 1)
+    }
+
+    func testAudioEngineAutomaticallyAdvancesThroughDownloadedAlbum() async throws {
+        let session = FakeAudioSessionManager()
+        let player = AVQueuePlayer()
+        let harness = try await makePlaybackCoordinatorHarness(
+            audioSessionManager: session, trackDuration: 1, player: player, trackCount: 3
+        )
+        defer { harness.coordinator.stop() }
+        await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
+        try await waitForTestCondition { player.items().count == 2 }
+        try await waitForTestCondition { harness.coordinator.currentIndex == 2 }
+        try await waitForTestCondition { !harness.coordinator.isPlaying && !harness.coordinator.isBuffering }
+        XCTAssertEqual(session.activationCount, 1)
+        XCTAssertNil(harness.coordinator.lastError)
+    }
+
+    func testOfflineOnlyDiscardsPreparedStream() async throws {
+        let player = RecordingPlayer()
+        let harness = try await makePlaybackCoordinatorHarness(
+            audioSessionManager: FakeAudioSessionManager(), offlineOnly: false, fileData: nil, player: player
+        )
+        defer { harness.coordinator.stop() }
+        harness.coordinator.toggleRepeatAlbum()
+        await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
+        try await waitForTestCondition { player.items().count == 2 }
+        harness.settingsStore.settings.offlineOnly = true
+        try await waitForTestCondition { player.items().count == 1 }
+        XCTAssertEqual(player.actionAtItemEnd, .pause)
+    }
+
+    func testRepeatQueuesFreshItemAndCanBeDisabled() async throws {
+        let session = FakeAudioSessionManager()
+        let player = RecordingPlayer()
+        let harness = try await makePlaybackCoordinatorHarness(audioSessionManager: session, player: player)
+        defer { harness.coordinator.stop() }
+        harness.coordinator.toggleRepeatAlbum()
+        await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
+        try await waitForTestCondition { player.items().count == 2 }
+        let first = try XCTUnwrap(player.currentItem)
+        player.advanceToNextItem()
+        try await waitForTestCondition { player.items().count == 2 }
+        XCTAssertFalse(player.currentItem === first)
+        XCTAssertEqual(harness.coordinator.currentIndex, 0)
+        XCTAssertEqual(session.activationCount, 1)
+        XCTAssertEqual(player.plays.count, 1)
+
+        harness.coordinator.toggleRepeatAlbum()
+        XCTAssertEqual(player.items().count, 1)
+        XCTAssertEqual(player.actionAtItemEnd, .pause)
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)
+        try await waitForTestCondition { !harness.coordinator.isBuffering }
+        XCTAssertEqual(player.items().count, 1)
+    }
+
+    func testPauseCancelsSuccessorValidationAndResumePreparesAgain() async throws {
+        let gate = TestGate()
+        defer { gate.open() }
+        let player = RecordingPlayer()
+        var validations = 0
+        let harness = try await makePlaybackCoordinatorHarness(
+            audioSessionManager: FakeAudioSessionManager(),
+            validateAudio: { url in
+                validations += 1
+                if validations == 2 { await gate.wait() }
+                try await LocalAudioFile.validate(url)
+            },
+            player: player, trackCount: 2
+        )
+        defer { harness.coordinator.stop() }
+        await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
+        try await waitForTestCondition { gate.isWaiting }
+        await harness.coordinator.togglePlayback()
+        gate.open()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(player.items().count, 1)
+        XCTAssertEqual(player.actionAtItemEnd, .pause)
+        await harness.coordinator.togglePlayback()
+        try await waitForTestCondition { player.items().count == 2 }
+        await harness.coordinator.togglePlayback()
+        XCTAssertEqual(player.items().count, 1, "Pausing must remove an already-prepared successor too")
+        await harness.coordinator.togglePlayback()
+        try await waitForTestCondition { player.items().count == 2 }
+    }
+
+    func testInvalidSuccessorDoesNotInterruptCurrentTrack() async throws {
+        let player = RecordingPlayer()
+        var validations = 0
+        let harness = try await makePlaybackCoordinatorHarness(
+            audioSessionManager: FakeAudioSessionManager(),
+            validateAudio: { url in
+                validations += 1
+                if validations > 1 { throw SubsonicClientError.unsupportedMediaType }
+                try await LocalAudioFile.validate(url)
+            },
+            player: player, trackCount: 2
+        )
+        defer { harness.coordinator.stop() }
+        await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
+        try await waitForTestCondition { validations == 2 }
+        XCTAssertEqual(player.items().count, 1)
+        XCTAssertTrue(harness.coordinator.isPlaying)
+        XCTAssertNil(harness.coordinator.lastError)
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: player.currentItem)
+        try await waitForTestCondition { harness.coordinator.lastError != nil }
+        XCTAssertEqual(harness.coordinator.currentIndex, 1)
+        XCTAssertFalse(harness.coordinator.isBuffering)
+        XCTAssertTrue(harness.coordinator.lastError?.contains("download it again") == true)
+    }
+
+    func testSkippingDiscardsPreparedSuccessor() async throws {
+        let player = RecordingPlayer()
+        let harness = try await makePlaybackCoordinatorHarness(
+            audioSessionManager: FakeAudioSessionManager(), player: player, trackCount: 3
+        )
+        defer { harness.coordinator.stop() }
+        await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
+        try await waitForTestCondition { player.items().count == 2 }
+        let discarded = player.items()[1]
+        await harness.coordinator.skipForward()
+        try await waitForTestCondition { player.items().count == 2 }
+        XCTAssertEqual(harness.coordinator.currentIndex, 1)
+        XCTAssertFalse(player.items().contains { $0 === discarded })
+        harness.coordinator.stop()
+        XCTAssertTrue(player.items().isEmpty)
+    }
+
     func testColdStreamStartsImmediatelyAndFailureResumesFromCachedAudio() async throws {
         try await assertStreamRecovers(after: .AVPlayerItemFailedToPlayToEndTime)
     }
@@ -446,7 +614,26 @@ private struct PlaybackCoordinatorHarness {
     let settingsStore: SettingsStore
 }
 
-private final class RecordingPlayer: AVPlayer {
+private final class RecordingPlayer: AVQueuePlayer {
+    private(set) var pauseCount = 0
+    private(set) var replacementCount = 0
+    private var playing = false
+
+    override var timeControlStatus: AVPlayer.TimeControlStatus {
+        playing ? .playing : .paused
+    }
+
+    override func pause() {
+        playing = false
+        pauseCount += 1
+        super.pause()
+    }
+
+    override func replaceCurrentItem(with item: AVPlayerItem?) {
+        replacementCount += 1
+        super.replaceCurrentItem(with: item)
+    }
+
     var streamPosition: TimeInterval = 0
     private(set) var plays: [(url: URL, time: TimeInterval)] = []
 
@@ -454,6 +641,7 @@ private final class RecordingPlayer: AVPlayer {
     // require a Bluetooth output route or a real streaming connection.
     override func play() {
         guard let asset = currentItem?.asset as? AVURLAsset else { return }
+        playing = true
         plays.append((asset.url, currentTime().seconds))
     }
 
@@ -503,7 +691,8 @@ private func makePlaybackCoordinatorHarness(
     validateAudio: LocalAudioFile.Validator? = nil,
     trackDuration: TimeInterval = 210,
     playbackTransport: Transporting? = nil,
-    player: AVPlayer? = nil
+    player: AVQueuePlayer? = nil,
+    trackCount: Int = 1
 ) async throws -> PlaybackCoordinatorHarness {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -545,22 +734,31 @@ private func makePlaybackCoordinatorHarness(
         path: nil
     )
 
+    let tracks = (1...trackCount).map { index in
+        Track(
+            id: "track-\(index)", albumID: track.albumID, title: "Track \(index)",
+            artistID: track.artistID, artistName: track.artistName, albumName: track.albumName,
+            duration: track.duration, trackNumber: index, discNumber: 1,
+            contentType: track.contentType, suffix: track.suffix, path: nil
+        )
+    }
     if let fileData {
-        let downloadedFile = downloadsDirectory.appendingPathComponent("album-1/1-track-1.wav", isDirectory: false)
-        try FileManager.default.createDirectory(at: downloadedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fileData.write(to: downloadedFile)
+        var downloadedTracks: [DownloadedTrackRecord] = []
+        for track in tracks {
+            let relativePath = "album-1/\(track.trackNumber)-\(track.id).wav"
+            let downloadedFile = downloadsDirectory.appendingPathComponent(relativePath)
+            try FileManager.default.createDirectory(at: downloadedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fileData.write(to: downloadedFile)
+            downloadedTracks.append(DownloadedTrackRecord(
+                trackID: track.id, relativePath: relativePath, bytes: Int64(fileData.count),
+                ownerKeys: [DownloadManager.ownerKeyForAlbum(album.id)]
+            ))
+        }
         try await recordsStore.save([
             DownloadRecord(
                 album: album,
-                tracks: [track],
-                downloadedTracks: [
-                    DownloadedTrackRecord(
-                        trackID: track.id,
-                        relativePath: "album-1/1-track-1.wav",
-                        bytes: Int64(fileData.count),
-                        ownerKeys: [DownloadManager.ownerKeyForAlbum(album.id)]
-                    )
-                ],
+                tracks: tracks,
+                downloadedTracks: downloadedTracks,
                 pinned: false,
                 state: DownloadState(status: .downloaded, progress: 1, errorMessage: nil),
                 downloadedAt: Date(),
@@ -606,7 +804,7 @@ private func makePlaybackCoordinatorHarness(
 
     return PlaybackCoordinatorHarness(
         coordinator: coordinator,
-        albumDetail: AlbumDetail(album: album, tracks: [track]),
+        albumDetail: AlbumDetail(album: album, tracks: tracks),
         settingsStore: settingsStore
     )
 }

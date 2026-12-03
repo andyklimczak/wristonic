@@ -89,7 +89,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     @Published var lastError: String?
 
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "wristonic", category: "Playback")
-    private let player: AVPlayer
+    private let player: AVQueuePlayer
     private let downloadManager: DownloadManager
     private let playbackCacheManager: PlaybackCacheManager
     private let playbackReportingManager: PlaybackReportingManager
@@ -99,6 +99,17 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     private let clientProvider: () throws -> SubsonicClient
     private var timeObserverToken: Any?
     private var timeControlStatusObserver: NSKeyValueObservation?
+    private var currentItemObserver: NSKeyValueObservation?
+    private var settingsObserver: AnyCancellable?
+    private var observedItem: AVPlayerItem?
+    private struct PreparedTrack {
+        let index: Int
+        let source: TrackPlaybackSource
+        let item: AVPlayerItem
+    }
+    private var preparedTrack: PreparedTrack?
+    private var nextItemPreparationTask: Task<Void, Never>?
+    private var nextItemGeneration = 0
     private var itemEndObserver: NSObjectProtocol?
     private var itemFailureObserver: NSObjectProtocol?
     private var itemTimeJumpObserver: NSObjectProtocol?
@@ -128,7 +139,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         settingsStore: SettingsStore,
         audioSessionManager: AudioSessionManaging? = nil,
         validateAudio: LocalAudioFile.Validator? = nil,
-        player: AVPlayer? = nil,
+        player: AVQueuePlayer? = nil,
         clientProvider: @escaping () throws -> SubsonicClient
     ) {
         self.downloadManager = downloadManager
@@ -137,7 +148,8 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         self.settingsStore = settingsStore
         self.audioSessionManager = audioSessionManager ?? LiveAudioSessionManager()
         self.validateAudio = validateAudio ?? LocalAudioFile.validate
-        self.player = player ?? AVPlayer()
+        self.player = player ?? AVQueuePlayer()
+        self.player.actionAtItemEnd = .pause
         self.clientProvider = clientProvider
         super.init()
         isRepeatingAlbum = settingsStore.settings.isRepeatingAlbum
@@ -162,7 +174,9 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
             NotificationCenter.default.removeObserver(audioInterruptionObserver)
         }
         timeControlStatusObserver?.invalidate()
+        currentItemObserver?.invalidate()
         itemStatusObserver?.invalidate()
+        nextItemPreparationTask?.cancel()
     }
 
     func play(albumDetail: AlbumDetail, startAt index: Int, shuffled: Bool = false) async {
@@ -221,6 +235,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     func togglePlayback() async {
+        await synchronizeQueueAdvance()
         if playbackRequested && (isPlaying || isBuffering || preparingPlaybackRequest != nil) {
             pausePlayback()
         } else if currentTrack != nil || currentRadioStation != nil {
@@ -257,7 +272,8 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     func seek(by delta: TimeInterval) {
-        guard currentTrack != nil, pendingRecoveryPosition == nil, preparingPlaybackRequest == nil else { return }
+        guard currentTrack != nil, player.currentItem === observedItem,
+              pendingRecoveryPosition == nil, preparingPlaybackRequest == nil else { return }
         let upperBound = duration > 0 ? duration : max(elapsed + delta, 0)
         let target = min(max(elapsed + delta, 0), upperBound)
         let time = CMTime(seconds: target, preferredTimescale: 600)
@@ -268,6 +284,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     func skipForward() async {
+        await synchronizeQueueAdvance()
         guard currentRadioStation == nil else { return }
         guard currentIndex + 1 < queue.count else { return }
         finalizePlaybackRecord()
@@ -276,6 +293,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     func skipBackward() async {
+        await synchronizeQueueAdvance()
         guard currentRadioStation == nil else { return }
         if elapsed > 5 {
             guard pendingRecoveryPosition == nil, preparingPlaybackRequest == nil else { return }
@@ -301,6 +319,16 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         isRepeatingAlbum.toggle()
         settingsStore.settings.isRepeatingAlbum = isRepeatingAlbum
         Task { await settingsStore.persist() }
+        if let preparedTrack, player.currentItem === preparedTrack.item {
+            Task {
+                await synchronizeQueueAdvance()
+                clearPreparedTrack()
+                prepareNextTrack()
+            }
+        } else {
+            clearPreparedTrack()
+            prepareNextTrack()
+        }
         refreshNowPlayingInfo()
     }
 
@@ -341,6 +369,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     private func resetTrackPreparation() {
+        clearPreparedTrack()
         sourcePreparationTask?.cancel()
         sourcePreparationTask = nil
         trackSource = nil
@@ -375,6 +404,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
 
     private func startTrackPlayback() async {
         guard let track = currentTrack else { return }
+        clearPreparedTrack()
         sourcePreparationTask?.cancel()
         sourcePreparationTask = nil
         removeCurrentItemObservers()
@@ -435,6 +465,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
             shouldResumePlaybackAfterInterruption = false
             player.play()
             updatePlaybackStatus()
+            prepareNextTrack()
         } catch {
             guard isCurrentPlaybackRequest(requestGeneration) else { return }
             sourcePreparationTask = nil
@@ -442,12 +473,94 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         }
     }
 
+    // Keep the successor in AVFoundation before the current item ends. Advancing
+    // must not depend on Swift tasks, validation, or session activation while the
+    // watch is wrist-down and the app may be suspended.
+    private func prepareNextTrack() {
+        guard playbackRequested, currentRadioStation == nil, pendingRecoveryPosition == nil,
+              preparedTrack == nil, nextItemPreparationTask == nil,
+              let currentItem = player.currentItem, currentItem === observedItem else { return }
+        let nextIndex: Int
+        if currentIndex + 1 < queue.count {
+            nextIndex = currentIndex + 1
+        } else if isRepeatingAlbum, !queue.isEmpty {
+            nextIndex = 0
+        } else {
+            return
+        }
+        guard let track = queue[safe: nextIndex] else { return }
+        let generation = nextItemGeneration
+        nextItemPreparationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if generation == nextItemGeneration { nextItemPreparationTask = nil }
+            }
+            do {
+                let source: TrackPlaybackSource
+                if let url = downloadManager.localFileURL(for: track) {
+                    source = TrackPlaybackSource(kind: .saved, url: url)
+                } else if let url = playbackCacheManager.localFileURL(for: track) {
+                    source = TrackPlaybackSource(kind: .cached, url: url)
+                } else {
+                    guard !settingsStore.settings.offlineOnly, !requiresTransportBackedPlayback,
+                          let url = try clientProvider().streamCandidates(for: track, preferTranscoding: true).first?.request.url else { return }
+                    source = TrackPlaybackSource(kind: .stream, url: url)
+                }
+                if source.kind != .stream { try await validateAudio(source.url) }
+                guard !Task.isCancelled, generation == nextItemGeneration, playbackRequested,
+                      player.currentItem === currentItem,
+                      source.kind != .stream || !settingsStore.settings.offlineOnly else { return }
+                let item = AVPlayerItem(url: source.url)
+                guard player.canInsert(item, after: currentItem) else { return }
+                preparedTrack = PreparedTrack(index: nextIndex, source: source, item: item)
+                player.insert(item, after: currentItem)
+                player.actionAtItemEnd = .advance
+            } catch {
+                // Preparing ahead is best-effort. The regular start/recovery path
+                // remains responsible for presenting errors for the next track.
+                logger.debug("Could not prepare next track: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private func clearPreparedTrack() {
+        nextItemGeneration += 1
+        nextItemPreparationTask?.cancel()
+        nextItemPreparationTask = nil
+        if let preparedTrack, preparedTrack.item !== player.currentItem {
+            player.remove(preparedTrack.item)
+        }
+        preparedTrack = nil
+        player.actionAtItemEnd = .pause
+    }
+
+    private func synchronizeQueueAdvance() async {
+        guard let preparedTrack, player.currentItem === preparedTrack.item,
+              let observedItem else { return }
+        await handleTrackFinished(observedItem)
+    }
+
     private func configureObservers() {
+        settingsObserver = settingsStore.$settings.map(\.offlineOnly).removeDuplicates().dropFirst().sink { [weak self] offlineOnly in
+            Task { @MainActor [weak self] in
+                guard let self, offlineOnly else { return }
+                await synchronizeQueueAdvance()
+                guard preparedTrack?.source.kind == .stream else { return }
+                clearPreparedTrack()
+                prepareNextTrack()
+            }
+        }
+        currentItemObserver = player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                await self?.synchronizeQueueAdvance()
+            }
+        }
+
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 2), queue: .main) { [weak self] currentTime in
             guard let self, let item = player.currentItem else { return }
             let nextElapsed = currentTime.seconds.isFinite ? currentTime.seconds : 0
             Task { @MainActor [weak self, weak item] in
-                guard let self, let item, item === player.currentItem,
+                guard let self, let item, item === player.currentItem, item === observedItem,
                       preparingPlaybackRequest == nil, playbackRequested else { return }
                 let itemDuration = item.duration.seconds
                 let nextDuration: TimeInterval
@@ -485,8 +598,9 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
 
     private func observeCurrentItem(_ item: AVPlayerItem) {
         removeCurrentItemObservers()
+        observedItem = item
 
-        itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self, weak item] observedItem, _ in
+        itemStatusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self, weak item] observedItem, _ in
             Task { @MainActor [weak self, weak item] in
                 guard let self, let item, item === self.player.currentItem else { return }
                 guard observedItem.status == .failed else { return }
@@ -500,8 +614,8 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
             queue: .main
         ) { [weak self, weak item] _ in
             Task { @MainActor [weak self, weak item] in
-                guard let self, let item, item === self.player.currentItem else { return }
-                await self.handleTrackFinished()
+                guard let self, let item else { return }
+                await self.handleTrackFinished(item)
             }
         }
 
@@ -534,6 +648,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     private func removeCurrentItemObservers() {
+        observedItem = nil
         if let itemEndObserver {
             NotificationCenter.default.removeObserver(itemEndObserver)
             self.itemEndObserver = nil
@@ -550,25 +665,52 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         itemStatusObserver = nil
     }
 
-    private func handleTrackFinished() async {
-        guard playbackRequested, preparingPlaybackRequest == nil else { return }
+    private func handleTrackFinished(_ item: AVPlayerItem) async {
+        guard item === observedItem, playbackRequested, preparingPlaybackRequest == nil else { return }
         guard currentRadioStation == nil else {
             isPlaying = false
             isBuffering = false
             refreshNowPlayingInfo()
             return
         }
-        let position = PlaybackTimeline.checkpoint(elapsed: elapsed, playerTime: player.currentTime().seconds)
+        let position = PlaybackTimeline.checkpoint(
+            elapsed: elapsed,
+            playerTime: item === player.currentItem ? player.currentTime().seconds : item.currentTime().seconds
+        )
         if let trackSource {
             logger.debug("End of \(trackSource.kind.rawValue, privacy: .public) item at \(position, privacy: .public)s (expected \(self.currentTrack?.duration ?? 0, privacy: .public)s)")
             if trackSource.kind != .saved, PlaybackTimeline.endedEarly(at: position, expectedDuration: currentTrack?.duration) {
                 logger.notice("Premature end: source=\(trackSource.kind.rawValue, privacy: .public) position=\(position, privacy: .public)s expected=\(self.currentTrack?.duration ?? 0, privacy: .public)s")
-                await handleCurrentItemFailure(TrackPlaybackError.incompleteTrack)
+                await handleCurrentItemFailure(TrackPlaybackError.incompleteTrack, position: position)
                 return
             }
         }
         currentTrackListenSeconds = max(currentTrackListenSeconds, position)
         finalizePlaybackRecord()
+        // End notifications and currentItem KVO can arrive in either order.
+        // If AVFoundation hasn't advanced yet, keep this transition synchronous.
+        if let next = preparedTrack, player.currentItem === item {
+            player.advanceToNextItem()
+            guard player.currentItem === next.item else { return }
+        }
+        if let next = preparedTrack, player.currentItem === next.item {
+            let wrapped = next.index == 0
+            preparedTrack = nil
+            resetTrackPreparation()
+            currentIndex = next.index
+            currentTrack = queue[next.index]
+            elapsed = 0
+            duration = currentTrack?.duration ?? 0
+            currentTrackListenSeconds = 0
+            trackSource = next.source
+            startedCurrentItem = false
+            lastError = nil
+            observeCurrentItem(next.item)
+            if wrapped { playAlbumFinishedHaptic() }
+            updatePlaybackStatus()
+            prepareNextTrack()
+            return
+        }
         if currentIndex + 1 < queue.count {
             currentIndex += 1
             await playCurrentTrack()
@@ -588,9 +730,10 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         }
     }
 
-    private func handleCurrentItemFailure(_ error: Error?) async {
+    private func handleCurrentItemFailure(_ error: Error?, position: TimeInterval? = nil) async {
         guard playbackRequested, let track = currentTrack else { return }
-        let position = PlaybackTimeline.checkpoint(elapsed: elapsed, playerTime: player.currentTime().seconds)
+        let position = position ?? PlaybackTimeline.checkpoint(elapsed: elapsed, playerTime: player.currentTime().seconds)
+        clearPreparedTrack()
         let failure = error as NSError?
         logger.notice("Track failure: source=\(self.trackSource?.kind.rawValue ?? "preparing", privacy: .public) position=\(position, privacy: .public)s error=\(failure?.domain ?? "unknown", privacy: .public)/\(failure?.code ?? 0, privacy: .public)")
 
@@ -625,6 +768,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     private func updatePlaybackStatus() {
+        guard player.currentItem === observedItem else { return }
         let status = player.timeControlStatus
         isPlaying = status == .playing
         isBuffering = status == .waitingToPlayAtSpecifiedRate
@@ -692,6 +836,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     private func resumePlayback() async {
+        await synchronizeQueueAdvance()
         // An interrupted seek must be completed before any replacement item plays.
         if currentTrack != nil, player.currentItem == nil || pendingRecoveryPosition != nil || player.currentItem?.status == .failed {
             await startTrackPlayback()
@@ -705,6 +850,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         shouldResumePlaybackAfterInterruption = false
         player.play()
         updatePlaybackStatus()
+        prepareNextTrack()
     }
 
     private func beginPlaybackRequest() -> Int {
@@ -723,6 +869,7 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     }
 
     private func cancelPlaybackRequest() {
+        clearPreparedTrack()
         playbackRequested = false
         playbackRequestGeneration += 1
         preparingPlaybackRequest = nil
@@ -884,8 +1031,11 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     @objc
     private func handlePauseCommand(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
         guard currentTrack != nil || currentRadioStation != nil else { return .commandFailed }
-        pausePlayback()
-        refreshNowPlayingInfo()
+        Task {
+            await synchronizeQueueAdvance()
+            pausePlayback()
+            refreshNowPlayingInfo()
+        }
         return .success
     }
 
