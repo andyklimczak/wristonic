@@ -38,20 +38,18 @@ Open the catalogs in Xcode, or export/import localizations through **Product →
 
 ## Validate changes
 
-```sh
-python3 scripts/check-localizations.py
-```
-
-Build the app and extension, then optionally compare the catalogs to compiler extraction:
+Catalog validation is part of the ordinary Swift/XCTest suite, not a separate script or CI step:
 
 ```sh
 xcodebuild -project wristonic.xcodeproj -scheme 'wristonic Watch App' \
-  -destination 'generic/platform=watchOS Simulator' \
-  -derivedDataPath /tmp/wristonic-localization CODE_SIGNING_ALLOWED=NO build
-python3 scripts/check-localizations.py --stringsdata /tmp/wristonic-localization
+  -destination 'platform=watchOS Simulator,name=Apple Watch SE 3 (40mm)' \
+  -only-testing:'wristonic Watch AppTests' \
+  test
 ```
 
-Run `LocalizationTests` for actual bundle lookup, plurals, formatting, and persistence compatibility. The UI test `wristonic_Watch_AppUITests/testLocalizedDemoNavigation` launches deterministic demo content in every supported language with German regional formatting. It verifies translated controls and retains screenshots in the `.xcresult` bundle. Demo metadata is intentionally not translated. Existing navigation tests also use stable identifiers rather than English labels.
+`LocalizationCatalogTests` checks both source catalogs for language coverage, plural categories, translation state, and placeholder types/positions. It also compares the catalogs against the compiler's extracted strings. The unit-test target's **Copy Localization Test Fixtures** build phase copies the current source catalogs and compiler output into the test bundle as data; all validation runs in Swift. Nothing is copied into the shipping app or complication bundle, and the tests do not rely on the Watch being able to read a checkout or DerivedData on the host Mac. Missing fixtures/extraction fail the tests rather than silently skipping coverage.
+
+`LocalizationTests` checks actual bundle lookup, plurals, formatting, and persistence compatibility. CI runs these unit tests and the localized UI smoke test in the same **Run tests** invocation and saves one result bundle. The UI test `wristonic_Watch_AppUITests/testLocalizedDemoNavigation` launches deterministic demo content in every supported language with German regional formatting. It verifies translated controls and retains screenshots in the `.xcresult` bundle. Demo metadata is intentionally not translated. Existing navigation tests also use stable identifiers rather than English labels.
 
 In Xcode's Run scheme, use **Application Language**, **Application Region**, and pseudolanguage options to review longer strings and RTL layouts. A SwiftUI preview locale alone does not test bundle language selection. Test all complication families separately on a face, and verify VoiceOver labels and Dynamic Type.
 
@@ -59,7 +57,7 @@ In Xcode's Run scheme, use **Application Language**, **Application Region**, and
 
 1. Add the language to the project and **both** catalogs.
 2. Translate every entry and required plural category; preserve placeholder types and positions. `%1$lld` and `%2$lld` allow a translator to reorder two integer arguments. `GB` labels may be adapted to local conventions, but do not change the stored byte limit.
-3. Update supported languages/plural requirements in `scripts/check-localizations.py` and the bundle/UI test cases.
+3. Update supported languages/plural requirements in `wristonic Watch AppTests/LocalizationCatalogTests.swift` and the bundle/UI test cases.
 4. Build and run catalog validation, unit tests, and the localized demo test on a small Watch.
 5. Have a fluent reviewer check the glossary, messages in context, screenshots, plural forms, and spoken accessibility output. Marking an entry `translated` means the resource exists, **not** that it has been independently reviewed.
 6. Update App Store text/screenshots separately; do not advertise unreviewed translations as professionally certified.

@@ -216,6 +216,7 @@
 				A120ED3D2F7E086B00D10F11 /* Sources */,
 				A120ED3E2F7E086B00D10F11 /* Frameworks */,
 				A120ED3F2F7E086B00D10F11 /* Resources */,
+				10CA112A0000000000000003 /* Copy Localization Test Fixtures */,
 			);
 			buildRules = (
 			);
@@ -365,6 +366,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		10CA112A0000000000000003 /* Copy Localization Test Fixtures */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/wristonic Watch App/Localizable.xcstrings",
+				"$(SRCROOT)/WristonicWidgets/Localizable.xcstrings",
+				"$(CONFIGURATION_TEMP_DIR)/wristonic Watch App.build/Objects-normal",
+				"$(CONFIGURATION_TEMP_DIR)/WristonicWidgetsExtension.build/Objects-normal",
+			);
+			name = "Copy Localization Test Fixtures";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LocalizationValidation",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -euo pipefail\nfixtures=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/LocalizationValidation\"\nrm -rf \"$fixtures\"\nmkdir -p \"$fixtures/app\" \"$fixtures/widget\"\ncp \"$SRCROOT/wristonic Watch App/Localizable.xcstrings\" \"$fixtures/app/catalog.json\"\ncp \"$SRCROOT/WristonicWidgets/Localizable.xcstrings\" \"$fixtures/widget/catalog.json\"\n\n# Copy compiler output only as test data; all validation runs in XCTest.\ncopy_extraction() {\n    local source=\"${CONFIGURATION_TEMP_DIR}/$1.build/Objects-normal\"\n    local destination=\"$fixtures/$2\"\n    test -d \"$source\"\n    find \"$source\" -type f -name '*.stringsdata' -print0 |\n    while IFS= read -r -d '' input; do\n        local relative=\"${input#\"$source\"/}\"\n        mkdir -p \"$destination/$(dirname \"$relative\")\"\n        cp \"$input\" \"$destination/$relative\"\n    done\n}\ncopy_extraction 'wristonic Watch App' app\ncopy_extraction WristonicWidgetsExtension widget\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A120ED2E2F7E086700D10F11 /* Sources */ = {
