@@ -14,8 +14,8 @@ func skipOnGitHubActions(_ reason: String) throws {
 }
 
 @MainActor
-func waitForTestCondition(_ condition: () -> Bool) async throws {
-    let deadline = Date().addingTimeInterval(10)
+func waitForTestCondition(timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {
+    let deadline = Date().addingTimeInterval(timeout)
     while !condition() && Date() < deadline {
         try await Task.sleep(for: .milliseconds(20))
     }

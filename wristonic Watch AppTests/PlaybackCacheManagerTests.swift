@@ -245,14 +245,25 @@ final class PlaybackCoordinatorTests: XCTestCase {
     func testAudioEngineAutomaticallyAdvancesThroughDownloadedAlbum() async throws {
         let session = FakeAudioSessionManager()
         let player = AVQueuePlayer()
+        // This integration test uses the real audio clock. One-second fixtures
+        // can finish before a loaded CI simulator validates/queues the successor,
+        // legitimately taking the restart fallback. Give queue refill time to run;
+        // the RecordingPlayer test above checks the transition without wall-clock races.
+        let trackSeconds = 5
         let harness = try await makePlaybackCoordinatorHarness(
-            audioSessionManager: session, trackDuration: 1, player: player, trackCount: 3
+            audioSessionManager: session, fileData: testAudioData(seconds: trackSeconds),
+            trackDuration: TimeInterval(trackSeconds), player: player, trackCount: 3
         )
         defer { harness.coordinator.stop() }
         await harness.coordinator.play(albumDetail: harness.albumDetail, startAt: 0)
         try await waitForTestCondition { player.items().count == 2 }
-        try await waitForTestCondition { harness.coordinator.currentIndex == 2 }
-        try await waitForTestCondition { !harness.coordinator.isPlaying && !harness.coordinator.isBuffering }
+        try await waitForTestCondition(timeout: 30) { harness.coordinator.currentIndex == 2 }
+        try await waitForTestCondition(timeout: 30) {
+            // Avoid mistaking a transient paused state during adoption of the
+            // last item for completion of the album.
+            player.currentTime().seconds >= TimeInterval(trackSeconds) - 0.1 &&
+                !harness.coordinator.isPlaying && !harness.coordinator.isBuffering
+        }
         XCTAssertEqual(session.activationCount, 1)
         XCTAssertNil(harness.coordinator.lastError)
     }
