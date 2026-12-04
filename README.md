@@ -34,12 +34,6 @@ If you use the app, App Store reviews are appreciated.
 
 Open `wristonic.xcodeproj` in Xcode, select the `wristonic Watch App` scheme, and run it on a watchOS simulator or device.
 
-## Localization
-
-The watch app and complications include English, Brazilian Portuguese, French, German, Hindi, Italian, Japanese, Korean, Simplified Chinese, Russian, and Spanish. Language follows the system settings.
-
-See [the localization guide](docs/localization.md) for translation conventions, validation, and review instructions, and [the rollout plan](docs/localization-plan.md) for remaining human-review/release tasks.
-
 ## Tests
 
 Run the watch unit tests with:

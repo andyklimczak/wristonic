@@ -7,7 +7,6 @@ wristonic uses native Xcode String Catalogs for English (`en`), Brazilian Portug
 - App: `wristonic Watch App/Localizable.xcstrings`
 - Complications: `WristonicWidgets/Localizable.xcstrings`
 - Shared presentation formatting: `wristonic Watch App/Support/LocalizedFormatting.swift`
-- Rollout/review checklist: [localization-plan.md](localization-plan.md)
 
 Open the catalogs in Xcode, or export/import localizations through **Product → Export/Import Localizations** (`.xcloc`). No translation service account is required. Do not add another runtime localization library.
 
@@ -62,4 +61,4 @@ In Xcode's Run scheme, use **Application Language**, **Application Region**, and
 5. Have a fluent reviewer check the glossary, messages in context, screenshots, plural forms, and spoken accessibility output. Marking an entry `translated` means the resource exists, **not** that it has been independently reviewed.
 6. Update App Store text/screenshots separately; do not advertise unreviewed translations as professionally certified.
 
-The current translations were authored with attention to context and checked structurally/runtime-wise, but no independent fluent-speaker review is implied. See the remaining release gates in the plan.
+The current translations were authored with attention to context and checked structurally/runtime-wise, but no independent fluent-speaker review is implied.
