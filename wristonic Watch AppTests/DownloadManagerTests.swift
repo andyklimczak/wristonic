@@ -132,7 +132,8 @@ final class DownloadManagerTests: XCTestCase {
         manager.enqueue(albumDetail: album)
         try await wait(for: { manager.state(for: "album-2").status == .failed })
 
-        XCTAssertTrue(manager.state(for: "album-2").errorMessage?.contains("Pinned albums already exceed the size limit") == true)
+        XCTAssertEqual(manager.state(for: "album-2").errorCode, "pinnedAlbumsExceedCap")
+        XCTAssertEqual(manager.state(for: "album-2").localizedErrorMessage, DownloadError.pinnedAlbumsExceedCap.errorDescription)
     }
 
     func testInProgressDownloadsRecoverAsQueuedAfterReload() async throws {

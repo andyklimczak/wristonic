@@ -4,9 +4,9 @@ import WatchKit
 struct ServerSetupView: View {
     @EnvironmentObject private var environment: AppEnvironment
 
-    let title: String
-    let subtitle: String?
-    let confirmTitle: String
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey?
+    let confirmTitle: LocalizedStringKey
     var showHeader: Bool = true
     var onSuccess: (() -> Void)?
 
@@ -114,16 +114,16 @@ struct ServerSetupView: View {
 
     private var validationMessage: String? {
         if trimmedServerAddress.isEmpty {
-            return "Enter a server address."
+            return String(localized: "Enter a server address.")
         }
         if validatedServerURL == nil {
-            return "Enter a valid server address."
+            return String(localized: "Enter a valid server address.")
         }
         if trimmedUsername.isEmpty {
-            return "Enter a username."
+            return String(localized: "Enter a username.")
         }
         if password.isEmpty {
-            return "Enter a password."
+            return String(localized: "Enter a password.")
         }
         return nil
     }
@@ -148,7 +148,7 @@ struct ServerSetupView: View {
                     .controlSize(.small)
                     .fixedSize()
                 Text("Testing connection")
-                    .fixedSize(horizontal: true, vertical: false)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .center)
         } else if didSucceed {
@@ -204,15 +204,11 @@ struct ServerSetupView: View {
             switch clientError {
             case .server(let message):
                 return message
-            case .invalidResponse, .missingPayload, .unsupportedMediaType:
-                return "Unable to connect to server."
+            case .invalidResponse, .requestFailed, .missingPayload, .unsupportedMediaType:
+                return String(localized: "Unable to connect to server.")
             }
         }
 
-        if error is URLError {
-            return "Unable to connect to server."
-        }
-
-        return "Unable to connect to server."
+        return String(localized: "Unable to connect to server.")
     }
 }

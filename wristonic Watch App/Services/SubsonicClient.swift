@@ -3,6 +3,7 @@ import Foundation
 
 enum SubsonicClientError: LocalizedError {
     case invalidResponse
+    case requestFailed
     case server(String)
     case unsupportedMediaType
     case missingPayload(String)
@@ -10,13 +11,15 @@ enum SubsonicClientError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "The server returned an invalid response."
+            return String(localized: "The server returned an invalid response.")
+        case .requestFailed:
+            return String(localized: "The Subsonic request failed.")
         case .server(let message):
             return message
         case .unsupportedMediaType:
-            return "The server did not provide a watch-compatible file."
+            return String(localized: "The server did not provide a watch-compatible file.")
         case .missingPayload(let payload):
-            return "The server response was missing \(payload)."
+            return String(localized: "The server response was missing \(payload).")
         }
     }
 }
@@ -240,7 +243,7 @@ final class SubsonicClient {
             {
                 throw SubsonicClientError.server(message)
             }
-            throw SubsonicClientError.server("The Subsonic request failed.")
+            throw SubsonicClientError.requestFailed
         }
         return root
     }
@@ -265,7 +268,7 @@ final class SubsonicClient {
     private static func parseArtist(_ dictionary: [String: Any]) -> ArtistSummary {
         ArtistSummary(
             id: stringValue(from: dictionary["id"]) ?? UUID().uuidString,
-            name: stringValue(from: dictionary["name"]) ?? "Unknown Artist",
+            name: stringValue(from: dictionary["name"]) ?? "",
             albumCount: intValue(from: dictionary["albumCount"]) ?? 0
         )
     }
@@ -273,7 +276,7 @@ final class SubsonicClient {
     private static func parseAlbum(_ dictionary: [String: Any], fallbackArtistID: String, fallbackArtistName: String) -> AlbumSummary {
         AlbumSummary(
             id: stringValue(from: dictionary["id"]) ?? UUID().uuidString,
-            name: stringValue(from: dictionary["name"]) ?? "Unknown Album",
+            name: stringValue(from: dictionary["name"]) ?? "",
             artistID: stringValue(from: dictionary["artistId"]) ?? fallbackArtistID,
             artistName: stringValue(from: dictionary["artist"]) ?? fallbackArtistName,
             coverArtID: stringValue(from: dictionary["coverArt"]),
@@ -288,7 +291,7 @@ final class SubsonicClient {
         Track(
             id: stringValue(from: dictionary["id"]) ?? UUID().uuidString,
             albumID: stringValue(from: dictionary["albumId"]) ?? stringValue(from: dictionary["parent"]) ?? album.id,
-            title: stringValue(from: dictionary["title"]) ?? "Unknown Track",
+            title: stringValue(from: dictionary["title"]) ?? "",
             artistID: stringValue(from: dictionary["artistId"]) ?? album.artistID,
             artistName: stringValue(from: dictionary["artist"]) ?? album.artistName,
             albumName: stringValue(from: dictionary["album"]) ?? album.name,
@@ -304,7 +307,7 @@ final class SubsonicClient {
     private static func parsePlaylistSummary(_ dictionary: [String: Any]) -> PlaylistSummary {
         PlaylistSummary(
             id: stringValue(from: dictionary["id"]) ?? UUID().uuidString,
-            name: stringValue(from: dictionary["name"]) ?? "Untitled Playlist",
+            name: stringValue(from: dictionary["name"]) ?? "",
             owner: stringValue(from: dictionary["owner"]),
             songCount: intValue(from: dictionary["songCount"]) ?? intValue(from: dictionary["entryCount"]) ?? 0,
             duration: doubleValue(from: dictionary["duration"]),
@@ -340,7 +343,7 @@ final class SubsonicClient {
         let homePageURL = stringValue(from: dictionary["homePageUrl"]).flatMap(URL.init(string:))
         return InternetRadioStation(
             id: stringValue(from: dictionary["id"]) ?? streamURL.absoluteString,
-            name: stringValue(from: dictionary["name"]) ?? "Internet Radio",
+            name: stringValue(from: dictionary["name"]) ?? "",
             streamURL: streamURL,
             homePageURL: homePageURL,
             coverArtID: stringValue(from: dictionary["coverArt"])

@@ -131,14 +131,14 @@ struct NowPlayingPlayPauseButton: View {
             .frame(width: 44, height: 44)
         }
         .buttonStyle(.borderedProminent)
-        .accessibilityLabel(environment.playbackCoordinator.isBuffering ? "Pause loading" : environment.playbackCoordinator.isPlaying ? "Pause" : "Play")
+        .accessibilityLabel(environment.playbackCoordinator.isBuffering ? String(localized: "Pause loading") : environment.playbackCoordinator.isPlaying ? String(localized: "Pause") : String(localized: "Play"))
     }
 }
 
 struct PlayActionControl: View {
     @EnvironmentObject private var environment: AppEnvironment
 
-    let title: String
+    let title: LocalizedStringKey
     let isDisabled: Bool
     let action: () -> Void
 
@@ -157,21 +157,23 @@ struct PlayActionControl: View {
                     Image(systemName: "play.fill")
                         .font(.body)
                     Text(title)
-                        .font(.body)
-                        .lineLimit(1)
+                        .font(.callout)
+                        .lineLimit(2)
+                        .allowsTightening(true)
                         .minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("media.play")
             .layoutPriority(1)
 
             if isShuffleControlVisible {
                 Rectangle()
                     .fill(Color.white.opacity(0.45))
                     .frame(width: 1, height: 24)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 4)
 
                 Button(action: toggleShuffle) {
                     Image(systemName: "shuffle")
@@ -180,12 +182,12 @@ struct PlayActionControl: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Shuffle")
-                .accessibilityValue(isShuffleEnabled ? "On" : "Off")
+                .accessibilityValue(isShuffleEnabled ? String(localized: "On") : String(localized: "Off"))
             }
         }
         .frame(minHeight: 32)
         .padding(.vertical, 6)
-        .padding(.leading, 12)
+        .padding(.leading, 8)
         .padding(.trailing, 4)
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity)
@@ -228,6 +230,7 @@ struct NowPlayingControlsView: View {
             }
             .buttonStyle(.plain)
             .disabled(!canSkipBackward)
+            .accessibilityLabel("Previous track")
 
             Spacer()
 
@@ -235,6 +238,7 @@ struct NowPlayingControlsView: View {
                 environment.playbackCoordinator.seek(by: -15)
             } label: {
                 Image(systemName: "gobackward.15")
+                    .accessibilityLabel("Back 15 seconds")
             }
             .buttonStyle(.plain)
             .disabled(!canSeek)
@@ -245,6 +249,7 @@ struct NowPlayingControlsView: View {
                 environment.playbackCoordinator.seek(by: 15)
             } label: {
                 Image(systemName: "goforward.15")
+                    .accessibilityLabel("Forward 15 seconds")
             }
             .buttonStyle(.plain)
             .disabled(!canSeek)
@@ -258,6 +263,7 @@ struct NowPlayingControlsView: View {
             }
             .buttonStyle(.plain)
             .disabled(!canSkipForward)
+            .accessibilityLabel("Next track")
         }
         .font(.headline)
     }
@@ -279,9 +285,9 @@ struct NowPlayingSummarySection: View {
                         )
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(station.name)
+                            Text(station.displayName)
                                 .lineLimit(1)
-                            Text(environment.playbackCoordinator.isBuffering ? "Buffering..." : "Internet Radio")
+                            Text(environment.playbackCoordinator.isBuffering ? String(localized: "Buffering...") : String(localized: "Internet Radio"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -310,9 +316,9 @@ struct NowPlayingSummarySection: View {
                         )
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(environment.playbackCoordinator.currentPlaylist?.name ?? track.albumName)
+                            Text(environment.playbackCoordinator.currentPlaylist?.displayName ?? track.displayAlbumName)
                                 .lineLimit(1)
-                            Text(track.title)
+                            Text(track.displayTitle)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -382,10 +388,10 @@ struct AlbumRowView: View {
                     if isDownloaded {
                         DownloadIndicatorView(isVisible: true)
                     }
-                    Text(album.name)
+                    Text(album.displayName)
                         .lineLimit(1)
                 }
-                Text(album.artistName)
+                Text(album.displayArtistName)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -408,9 +414,9 @@ struct AlbumRowView: View {
     private var accessibilityValue: String {
         var parts: [String] = []
         if isCurrentPlaying {
-            parts.append("Currently playing")
+            parts.append(String(localized: "Currently playing"))
         }
-        parts.append(isDownloaded ? "Downloaded" : "Not downloaded")
+        parts.append(isDownloaded ? String(localized: "Downloaded") : String(localized: "Not downloaded"))
         return parts.joined(separator: ", ")
     }
 }
@@ -428,16 +434,16 @@ struct ArtistRowView: View {
                     if hasDownloads {
                         DownloadIndicatorView(isVisible: true)
                     }
-                    Text(artist.name)
+                    Text(artist.displayName)
                         .lineLimit(1)
                 }
-                Text("\(artist.albumCount) album\(artist.albumCount == 1 ? "" : "s")")
+                Text(LocalizedFormatting.albums(artist.albumCount))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(hasDownloads ? "Contains downloads" : "No downloads")
+        .accessibilityValue(hasDownloads ? String(localized: "Contains downloads") : String(localized: "No downloads"))
     }
 }

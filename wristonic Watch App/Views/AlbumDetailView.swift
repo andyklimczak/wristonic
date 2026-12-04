@@ -29,7 +29,7 @@ struct AlbumDetailView: View {
                 ProgressView()
             }
         }
-        .navigationTitle(initialAlbum?.name ?? "Album")
+        .navigationTitle(initialAlbum?.displayName ?? String(localized: "Album"))
         .task(id: albumID) {
             await loadAlbum()
         }
@@ -78,7 +78,7 @@ struct AlbumDetailView: View {
                 VStack(alignment: .center, spacing: 3) {
                     HStack(spacing: 6) {
                         DownloadIndicatorView(isVisible: environment.downloadManager.hasLocalContent(albumID: album.id))
-                        Text(album.name)
+                        Text(album.displayName)
                             .font(.headline)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -92,7 +92,7 @@ struct AlbumDetailView: View {
                             .multilineTextAlignment(.center)
                     }
 
-                    Text(album.artistName)
+                    Text(album.displayArtistName)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -126,7 +126,7 @@ struct AlbumDetailView: View {
             if state.status == .downloading || state.status == .queued {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressView(value: state.progress) {
-                        Text(state.status == .queued ? "Queued" : "Downloading")
+                        Text(state.status == .queued ? String(localized: "Queued") : String(localized: "Downloading"))
                     }
 
                     Text(downloadProgressText(for: albumDetail.album.id))
@@ -140,7 +140,7 @@ struct AlbumDetailView: View {
                     }
                 }
             } else {
-                Button(environment.downloadManager.hasLocalContent(albumID: albumDetail.album.id) ? "Redownload Album" : "Download Album") {
+                Button(environment.downloadManager.hasLocalContent(albumID: albumDetail.album.id) ? String(localized: "Redownload Album") : String(localized: "Download Album")) {
                     environment.downloadManager.enqueue(albumDetail: albumDetail)
                 }
             }
@@ -151,7 +151,7 @@ struct AlbumDetailView: View {
                 }
             }
 
-            Button(environment.downloadManager.isPinned(albumID: albumDetail.album.id) ? "Unpin Album" : "Pin Album") {
+            Button(environment.downloadManager.isPinned(albumID: albumDetail.album.id) ? String(localized: "Unpin Album") : String(localized: "Pin Album")) {
                 environment.downloadManager.togglePin(albumID: albumDetail.album.id)
             }
         }
@@ -170,7 +170,7 @@ struct AlbumDetailView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(track.title)
+                            Text(track.displayTitle)
                                 .lineLimit(1)
                             if let duration = track.duration {
                                 Text(durationString(duration))
@@ -228,16 +228,15 @@ struct AlbumDetailView: View {
     }
 
     private func durationString(_ duration: TimeInterval) -> String {
-        let total = Int(duration)
-        return "\(total / 60):" + String(format: "%02d", total % 60)
+        LocalizedFormatting.duration(duration)
     }
 
     private func summaryDetailText(for album: AlbumSummary) -> String? {
-        album.songCount > 0 ? trackCountText(album.songCount) : "Loading tracks"
+        album.songCount > 0 ? trackCountText(album.songCount) : String(localized: "Loading tracks")
     }
 
     private func trackCountText(_ count: Int) -> String {
-        "\(count) track\(count == 1 ? "" : "s")"
+        LocalizedFormatting.tracks(count)
     }
 
     private func isCurrentAlbumPlaying(_ albumDetail: AlbumDetail) -> Bool {
@@ -252,10 +251,10 @@ struct AlbumDetailView: View {
         let downloadedCount = record.downloadedTracks.count
         let totalCount = record.tracks.count
         guard totalCount > 0 else {
-            return record.state.status == .queued ? "Waiting to start" : "Preparing download"
+            return record.state.status == .queued ? String(localized: "Waiting to start") : String(localized: "Preparing download")
         }
 
-        return "\(downloadedCount)/\(totalCount) downloaded"
+        return LocalizedFormatting.downloadProgress(downloadedCount, total: totalCount)
     }
 
     private func downloadSpeedText(for albumID: String) -> String? {
@@ -267,6 +266,6 @@ struct AlbumDetailView: View {
             return nil
         }
 
-        return ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file) + "/s"
+        return LocalizedFormatting.transferRate(speed)
     }
 }

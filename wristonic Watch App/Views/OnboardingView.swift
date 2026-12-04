@@ -20,6 +20,7 @@ struct OnboardingView: View {
                         Button("Set Up Server") {
                             didStartSetup = true
                         }
+                        .accessibilityIdentifier("onboarding.setup")
 
                         Text("Set up your Subsonic server to browse artists, save albums offline, and listen directly on your watch.")
                             .font(.footnote)

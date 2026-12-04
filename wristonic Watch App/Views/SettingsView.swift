@@ -22,7 +22,7 @@ struct SettingsView: View {
             Section("Playback") {
                 Picker("Bitrate", selection: bitrateBinding) {
                     ForEach(bitrateOptions, id: \.self) { bitrate in
-                        Text("\(bitrate) kbps").tag(bitrate)
+                        Text("\(bitrate.formatted()) kbps").tag(bitrate)
                     }
                 }
                 Toggle("Offline Only", isOn: offlineOnlyBinding)
@@ -45,11 +45,12 @@ struct SettingsView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Storage")
-                        Text("Cap \(environment.settingsStore.settings.storageCapGB) GB")
+                        Text("Cap \(environment.settingsStore.settings.storageCapGB.formatted()) GB")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityIdentifier("settings.storage")
                 Text("Saved \(environment.settingsStore.savedBytes.byteCountString)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)

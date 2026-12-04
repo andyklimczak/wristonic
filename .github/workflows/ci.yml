@@ -24,6 +24,7 @@ jobs:
       PROJECT: wristonic.xcodeproj
       SCHEME: wristonic Watch App
       RESULT_BUNDLE: UnitTestResults.xcresult
+      UI_RESULT_BUNDLE: LocalizationUITestResults.xcresult
       SIMCTL_CHILD_GITHUB_ACTIONS: "true"
       SIMCTL_CHILD_CI: "true"
 
@@ -42,6 +43,9 @@ jobs:
       - name: Validate shared scheme
         run: xcodebuild -list -project "$PROJECT"
 
+      - name: Validate localization catalogs
+        run: python3 scripts/check-localizations.py
+
       - name: Build watchOS app
         run: |
           set -o pipefail
@@ -50,8 +54,10 @@ jobs:
             -scheme "$SCHEME" \
             -configuration Debug \
             -destination 'generic/platform=watchOS' \
+            -derivedDataPath "$RUNNER_TEMP/wristonic-build" \
             CODE_SIGNING_ALLOWED=NO \
             build
+          python3 scripts/check-localizations.py --stringsdata "$RUNNER_TEMP/wristonic-build"
 
       - name: Select and boot watchOS simulator
         run: |
@@ -66,7 +72,7 @@ jobs:
                   | select(.isAvailable == true)
                   | select(.deviceTypeIdentifier | contains("Apple-Watch"))
                 ]
-                | sort_by(.name)
+                | sort_by([(.name | contains("(40mm)")), .name])
                 | reverse
                 | .[0].udid // empty
               '
@@ -97,6 +103,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             test
 
+      - name: Run localized demo smoke test
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "id=$WATCH_SIMULATOR_UDID" \
+            -resultBundlePath "$UI_RESULT_BUNDLE" \
+            -only-testing:'wristonic Watch AppUITests/wristonic_Watch_AppUITests/testLocalizedDemoNavigation' \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+
       - name: Shutdown watchOS simulator
         if: always()
         run: |
@@ -104,10 +124,12 @@ jobs:
             xcrun simctl shutdown "$WATCH_SIMULATOR_UDID" || true
           fi
 
-      - name: Upload unit test result bundle
+      - name: Upload test result bundles
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: watchos-unit-test-results
-          path: ${{ env.RESULT_BUNDLE }}
+          name: watchos-test-results
+          path: |
+            ${{ env.RESULT_BUNDLE }}
+            ${{ env.UI_RESULT_BUNDLE }}
           if-no-files-found: ignore

@@ -24,6 +24,38 @@ final class SubsonicClientTests: XCTestCase {
         XCTAssertEqual(artists.map(\.name), ["Aurora Echo", "North Static"])
     }
 
+    func testMissingMetadataIsNotPersistedAsLocalizedText() async throws {
+        let transport = RecordingTransport()
+        transport.dataResponses["getArtists"] = Data(#"{"subsonic-response":{"status":"ok","artists":{"index":[{"artist":[{"id":"missing"}]}]}}}"#.utf8)
+        transport.dataResponses["getPlaylists"] = Data(#"{"subsonic-response":{"status":"ok","playlists":{"playlist":[{"id":"missing"}]}}}"#.utf8)
+        transport.dataResponses["getAlbum"] = Data(#"{"subsonic-response":{"status":"ok","album":{"id":"missing","song":[{"id":"track"}]}}}"#.utf8)
+        let client = try makeClient(using: transport)
+        let artists = try await client.artists()
+        let playlists = try await client.playlists()
+        let album = try await client.album(id: "missing")
+        XCTAssertEqual(artists.first?.name, "")
+        XCTAssertEqual(playlists.first?.name, "")
+        XCTAssertEqual(album.album.name, "")
+        XCTAssertEqual(album.tracks.first?.title, "")
+        XCTAssertEqual(artists.first?.displayName, String(localized: "Unknown Artist"))
+        XCTAssertEqual(playlists.first?.displayName, String(localized: "Untitled Playlist"))
+        XCTAssertEqual(album.tracks.first?.displayTitle, String(localized: "Unknown Track"))
+    }
+
+    func testFailedRequestWithoutServerMessageHasLocalizableIdentity() async throws {
+        let transport = RecordingTransport()
+        transport.dataResponses["getArtists"] = Data(#"{"subsonic-response":{"status":"failed"}}"#.utf8)
+        do {
+            _ = try await makeClient(using: transport).artists()
+            XCTFail("Expected a failed request")
+        } catch SubsonicClientError.requestFailed {
+            let state = DownloadState.failure(SubsonicClientError.requestFailed)
+            XCTAssertEqual(state.errorCode, "requestFailed")
+            XCTAssertNil(state.errorMessage)
+            XCTAssertEqual(state.localizedErrorMessage, String(localized: "The Subsonic request failed."))
+        }
+    }
+
     func testAlbumListRequestUsesExpectedSortMode() async throws {
         let transport = RecordingTransport()
         transport.dataResponses["getAlbumList2"] = Data(DemoMode.albumListPayload.utf8)

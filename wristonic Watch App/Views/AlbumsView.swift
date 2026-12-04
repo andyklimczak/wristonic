@@ -35,7 +35,7 @@ struct AlbumsView: View {
                 Text(errorMessage)
                     .foregroundStyle(.red)
             } else if albums.isEmpty {
-                Text(environment.settingsStore.settings.offlineOnly ? "No downloaded albums." : "No albums found.")
+                Text(environment.settingsStore.settings.offlineOnly ? String(localized: "No downloaded albums.") : String(localized: "No albums found."))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(albums) { album in
@@ -49,6 +49,7 @@ struct AlbumsView: View {
                             isCurrentPlaying: environment.playbackCoordinator.currentAlbum?.id == album.id
                         )
                     }
+                    .accessibilityIdentifier("album.\(album.id)")
                 }
             }
         }

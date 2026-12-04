@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		10CA112A0000000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 10CA112A0000000000000002 /* Localizable.xcstrings */; };
 		3410315C3C5426DED43CF9E7 /* WristonicWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E08BAD34C3149442A5B2204 /* WristonicWidgets.swift */; };
 		A120ED332F7E086700D10F11 /* wristonic Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A120ED322F7E086700D10F11 /* wristonic Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C5E02723B015E26FCD1FF866 /* WristonicWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 883CF4AA5DA72805734533C5 /* WristonicWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -69,6 +70,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		10CA112A0000000000000002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		1B6A4990B4192FF112E7D82C /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		1E08BAD34C3149442A5B2204 /* WristonicWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WristonicWidgets.swift; sourceTree = "<group>"; };
 		46F7F298CE6DA068D92DAC47 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -83,22 +85,16 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A120ED362F7E086700D10F11 /* wristonic Watch App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = "wristonic Watch App";
 			sourceTree = "<group>";
 		};
 		A120ED442F7E086B00D10F11 /* wristonic Watch AppTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = "wristonic Watch AppTests";
 			sourceTree = "<group>";
 		};
 		A120ED4E2F7E086B00D10F11 /* wristonic Watch AppUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = "wristonic Watch AppUITests";
 			sourceTree = "<group>";
 		};
@@ -140,9 +136,9 @@
 			isa = PBXGroup;
 			children = (
 				1E08BAD34C3149442A5B2204 /* WristonicWidgets.swift */,
+				10CA112A0000000000000002 /* Localizable.xcstrings */,
 				46F7F298CE6DA068D92DAC47 /* Info.plist */,
 			);
-			name = WristonicWidgets;
 			path = WristonicWidgets;
 			sourceTree = "<group>";
 		};
@@ -303,6 +299,16 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"pt-BR",
+				fr,
+				de,
+				hi,
+				it,
+				ja,
+				ko,
+				"zh-Hans",
+				ru,
+				es,
 				Base,
 			);
 			mainGroup = A120ED252F7E086600D10F11;
@@ -354,6 +360,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				10CA112A0000000000000001 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -433,6 +440,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
@@ -456,6 +464,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				VALIDATE_PRODUCT = YES;

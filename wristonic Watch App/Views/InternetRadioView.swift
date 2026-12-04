@@ -72,12 +72,12 @@ struct InternetRadioView: View {
             stations = try await environment.repository.internetRadioStations()
             errorMessage = nil
         } catch SubsonicClientError.missingPayload(_) {
-            errorMessage = "This server does not expose internet radio stations."
+            errorMessage = String(localized: "This server does not expose internet radio stations.")
         } catch SubsonicClientError.server(let message) where (
             message.localizedCaseInsensitiveContains("unknown")
             || message.localizedCaseInsensitiveContains("unsupported")
         ) {
-            errorMessage = "This server does not expose internet radio stations."
+            errorMessage = String(localized: "This server does not expose internet radio stations.")
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -96,12 +96,12 @@ struct InternetRadioView: View {
             stations = try await environment.repository.internetRadioStations(forceRefresh: true)
             errorMessage = nil
         } catch SubsonicClientError.missingPayload(_) {
-            errorMessage = stations.isEmpty ? "This server does not expose internet radio stations." : nil
+            errorMessage = stations.isEmpty ? String(localized: "This server does not expose internet radio stations.") : nil
         } catch SubsonicClientError.server(let message) where (
             message.localizedCaseInsensitiveContains("unknown")
             || message.localizedCaseInsensitiveContains("unsupported")
         ) {
-            errorMessage = stations.isEmpty ? "This server does not expose internet radio stations." : nil
+            errorMessage = stations.isEmpty ? String(localized: "This server does not expose internet radio stations.") : nil
         } catch {
             errorMessage = stations.isEmpty ? error.localizedDescription : nil
         }
@@ -116,9 +116,9 @@ private struct InternetRadioStationRowView: View {
         HStack(spacing: 8) {
             ArtworkView(url: coverArtURL(for: station.coverArtID), dimension: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(station.name)
+                Text(station.displayName)
                     .lineLimit(1)
-                Text(station.homePageURL?.host() ?? "Internet Radio")
+                Text(station.homePageURL?.host() ?? String(localized: "Internet Radio"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

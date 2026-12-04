@@ -56,6 +56,7 @@ struct WristonicLauncherView: View {
                 }
             }
         }
+        .accessibilityLabel("Open Wristonic")
         .widgetAccentable()
         .containerBackground(for: .widget) { Color.clear }
         .widgetURL(URL(string: "wristonic://complication"))

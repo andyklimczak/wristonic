@@ -3,11 +3,11 @@ import XCTest
 
 final class AlbumSortModeTests: XCTestCase {
     func testDisplayNamesMatchExpectedLabels() {
-        XCTAssertEqual(AlbumSortMode.alphabeticalByName.displayName, "Name")
-        XCTAssertEqual(AlbumSortMode.random.displayName, "Random")
-        XCTAssertEqual(AlbumSortMode.recentlyAdded.displayName, "Recently Added")
-        XCTAssertEqual(AlbumSortMode.recentlyPlayed.displayName, "Recently Played")
-        XCTAssertEqual(AlbumSortMode.mostPlayed.displayName, "Most Played")
+        XCTAssertEqual(AlbumSortMode.alphabeticalByName.displayName, String(localized: "Name"))
+        XCTAssertEqual(AlbumSortMode.random.displayName, String(localized: "Random"))
+        XCTAssertEqual(AlbumSortMode.recentlyAdded.displayName, String(localized: "Recently Added"))
+        XCTAssertEqual(AlbumSortMode.recentlyPlayed.displayName, String(localized: "Recently Played"))
+        XCTAssertEqual(AlbumSortMode.mostPlayed.displayName, String(localized: "Most Played"))
     }
 
     func testSubsonicTypeMappingMatchesServerExpectations() {

@@ -264,7 +264,7 @@ final class LibraryRepository: ObservableObject {
     private func offlineArtists() -> [ArtistSummary] {
         let grouped = Dictionary(grouping: downloadRecordsProvider().filter(\.hasDownloadedContent), by: \.album.artistID)
         return grouped.map { artistID, albums in
-            ArtistSummary(id: artistID, name: albums.first?.album.artistName ?? "Unknown Artist", albumCount: albums.count)
+            ArtistSummary(id: artistID, name: albums.first?.album.artistName ?? "", albumCount: albums.count)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

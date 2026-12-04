@@ -30,7 +30,7 @@ struct NowPlayingView: View {
                         )
 
                         VStack(alignment: .center, spacing: 3) {
-                            Text(station.name)
+                            Text(station.displayName)
                                 .font(.headline)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -70,18 +70,18 @@ struct NowPlayingView: View {
                         )
 
                         VStack(alignment: .center, spacing: 3) {
-                            Text(environment.playbackCoordinator.currentPlaylist?.name ?? track.albumName)
+                            Text(environment.playbackCoordinator.currentPlaylist?.displayName ?? track.displayAlbumName)
                                 .font(.headline)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                            Text(track.artistName)
+                            Text(track.displayArtistName)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                            Text(environment.playbackCoordinator.currentPlaylist == nil ? track.title : "\(track.albumName) - \(track.title)")
+                            Text(environment.playbackCoordinator.currentPlaylist == nil ? track.displayTitle : "\(track.displayAlbumName) - \(track.displayTitle)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -178,20 +178,20 @@ struct NowPlayingView: View {
         switch context {
         case .album(let album):
             startingPlaceholder(
-                title: album.name,
-                subtitle: album.artistName,
+                title: album.displayName,
+                subtitle: album.displayArtistName,
                 artworkURL: preferredCoverArtURL(environment: environment, albumID: album.id, coverArtID: album.coverArtID)
             )
         case .playlist(let playlist):
             startingPlaceholder(
-                title: playlist.name,
-                subtitle: playlist.owner ?? "Playlist",
+                title: playlist.displayName,
+                subtitle: playlist.owner ?? String(localized: "Playlist"),
                 artworkURL: playlistArtworkURL(for: playlist)
             )
         case .radio(let station):
             startingPlaceholder(
-                title: station.name,
-                subtitle: "Internet Radio",
+                title: station.displayName,
+                subtitle: String(localized: "Internet Radio"),
                 artworkURL: radioCoverArtURL(for: station.coverArtID)
             )
         }
@@ -251,8 +251,12 @@ struct NowPlayingView: View {
     }
 
     private var repeatButtonTitle: String {
-        let noun = environment.playbackCoordinator.currentPlaylist == nil ? "Album" : "Playlist"
-        return environment.playbackCoordinator.isRepeatingAlbum ? "Repeat \(noun) On" : "Repeat \(noun) Off"
+        if environment.playbackCoordinator.currentPlaylist == nil {
+            return environment.playbackCoordinator.isRepeatingAlbum
+                ? String(localized: "Repeat Album On") : String(localized: "Repeat Album Off")
+        }
+        return environment.playbackCoordinator.isRepeatingAlbum
+            ? String(localized: "Repeat Playlist On") : String(localized: "Repeat Playlist Off")
     }
 
     private func nowPlayingCoverArtURL() -> URL? {
@@ -284,9 +288,6 @@ struct NowPlayingView: View {
     }
 
     private func timeString(_ time: TimeInterval) -> String {
-        let totalSeconds = max(Int(time.rounded(.down)), 0)
-        let minutes = totalSeconds / 60
-        let seconds = totalSeconds % 60
-        return "\(minutes):" + String(format: "%02d", seconds)
+        LocalizedFormatting.duration(time)
     }
 }

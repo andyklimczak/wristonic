@@ -33,12 +33,14 @@ struct RootView: View {
                         } label: {
                             Label("Artists", systemImage: "music.mic")
                         }
+                        .accessibilityIdentifier("library.artists")
 
                         NavigationLink {
                             AlbumsView()
                         } label: {
                             Label("Albums", systemImage: "square.stack")
                         }
+                        .accessibilityIdentifier("library.albums")
 
                         if environment.settingsStore.settings.showPlaylists {
                             NavigationLink {
@@ -46,6 +48,7 @@ struct RootView: View {
                             } label: {
                                 Label("Playlists", systemImage: "music.note.list")
                             }
+                            .accessibilityIdentifier("library.playlists")
                         }
 
                         if environment.settingsStore.settings.showInternetRadio {
@@ -61,6 +64,7 @@ struct RootView: View {
                         } label: {
                             Label("Settings", systemImage: "gearshape")
                         }
+                        .accessibilityIdentifier("library.settings")
 
                     }
                     .navigationTitle("wristonic")

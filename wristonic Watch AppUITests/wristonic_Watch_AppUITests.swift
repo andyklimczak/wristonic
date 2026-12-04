@@ -1,74 +1,87 @@
-//
-//  wristonic_Watch_AppUITests.swift
-//  wristonic Watch AppUITests
-//
-//  Created by Andy Klimczak on 4/1/26.
-//
-
 import XCTest
 
 final class wristonic_Watch_AppUITests: XCTestCase {
-
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
     @MainActor
     func testBrowseArtistsAndAlbumsInDemoMode() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["WRISTONIC_DEMO_MODE"] = "1"
-        app.launch()
-
-        tapButton(startingWith: "Artists", in: app)
-        let artistButton = button(startingWith: "Aurora Echo", in: app)
-        XCTAssertTrue(artistButton.waitForExistence(timeout: 5))
-        artistButton.tap()
-        XCTAssertTrue(button(startingWith: "Analog Dawn", in: app).waitForExistence(timeout: 5))
+        let app = launchDemo()
+        tap("library.artists", in: app)
+        tap("artist.artist-1", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["album.album-1"].waitForExistence(timeout: 5))
     }
 
     @MainActor
     func testBrowsePlaylistsInDemoMode() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["WRISTONIC_DEMO_MODE"] = "1"
-        app.launch()
-
-        tapButton(startingWith: "Playlists", in: app)
-        let playlistButton = button(startingWith: "Run", in: app)
-        XCTAssertTrue(playlistButton.waitForExistence(timeout: 5))
-        playlistButton.tap()
-        XCTAssertTrue(button(startingWith: "Play Playlist", in: app).waitForExistence(timeout: 5))
+        let app = launchDemo()
+        tap("library.playlists", in: app)
+        tap("playlist.playlist-1", in: app)
+        XCTAssertTrue(app.buttons["media.play"].waitForExistence(timeout: 5))
     }
 
     @MainActor
     func testSettingsDownloadsScreenShowsSeededAlbum() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["WRISTONIC_DEMO_MODE"] = "1"
-        app.launchEnvironment["WRISTONIC_PRESEED_DOWNLOADS"] = "1"
-        app.launch()
-
-        tapButton(startingWith: "Settings", in: app)
-        tapButton(startingWith: "Storage", in: app)
-        tapButton(startingWith: "Downloads", in: app)
+        let app = launchDemo(preseedDownloads: true)
+        tap("library.settings", in: app)
+        tap("settings.storage", in: app)
+        tap("storage.downloads", in: app)
         XCTAssertTrue(app.staticTexts["Analog Dawn"].waitForExistence(timeout: 5))
     }
 
-    private func button(startingWith labelPrefix: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", labelPrefix)).firstMatch
+    /// Run on a 40 mm Watch. Attachments provide a reviewable screenshot per language.
+    @MainActor
+    func testLocalizedDemoNavigation() throws {
+        let cases: [(String, String, String)] = [
+            ("en", "Artists", "Play Playlist"),
+            ("pt-BR", "Artistas", "Reproduzir playlist"),
+            ("fr", "Artistes", "Lire la playlist"),
+            ("de", "Interpreten", "Playlist abspielen"),
+            ("hi", "कलाकार", "प्लेलिस्ट चलाएँ"),
+            ("it", "Artisti", "Riproduci playlist"),
+            ("ja", "アーティスト", "プレイリストを再生"),
+            ("ko", "아티스트", "플레이리스트 재생"),
+            ("zh-Hans", "艺人", "播放此列表"),
+            ("ru", "Исполнители", "Слушать плейлист"),
+            ("es", "Artistas", "Reproducir lista")
+        ]
+        for (language, artists, play) in cases {
+            let app = launchDemo(language: language)
+            let artistsButton = app.buttons["library.artists"]
+            XCTAssertTrue(artistsButton.waitForExistence(timeout: 5), language)
+            XCTAssertTrue(artistsButton.label.contains(artists), "\(language): \(artistsButton.label)")
+            tap("library.playlists", in: app)
+            tap("playlist.playlist-1", in: app)
+            let playButton = app.buttons["media.play"]
+            XCTAssertTrue(playButton.waitForExistence(timeout: 5), language)
+            XCTAssertEqual(playButton.label, play, language)
+            // User/server content must not become a localization key.
+            XCTAssertTrue(app.staticTexts["Run"].exists, language)
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "playlist-\(language)"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            app.terminate()
+        }
     }
 
-    private func tapButton(startingWith labelPrefix: String, in app: XCUIApplication, timeout: TimeInterval = 5) {
+    @MainActor
+    private func launchDemo(language: String = "en", preseedDownloads: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["WRISTONIC_DEMO_MODE"] = "1"
+        if preseedDownloads { app.launchEnvironment["WRISTONIC_PRESEED_DOWNLOADS"] = "1" }
+        // Deliberately keep a distinct region to exercise language/region independence.
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", "de_DE"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func tap(_ identifier: String, in app: XCUIApplication, timeout: TimeInterval = 8) {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let target = button(startingWith: labelPrefix, in: app)
+            let target = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
             if target.exists && target.isHittable {
                 target.tap()
                 return
@@ -76,6 +89,6 @@ final class wristonic_Watch_AppUITests: XCTestCase {
             app.swipeUp()
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
-        XCTFail("Button starting with \(labelPrefix) was not hittable")
+        XCTFail("Control \(identifier) was not hittable.\n\(app.debugDescription)")
     }
 }

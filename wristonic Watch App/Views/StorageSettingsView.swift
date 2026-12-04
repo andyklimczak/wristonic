@@ -7,7 +7,7 @@ struct StorageSettingsView: View {
         List {
             Section("Storage Cap") {
                 Stepper(value: storageCapBinding, in: 1...64) {
-                    Text("\(environment.settingsStore.settings.storageCapGB) GB")
+                    Text("\(environment.settingsStore.settings.storageCapGB.formatted()) GB")
                 }
             }
 
@@ -20,6 +20,7 @@ struct StorageSettingsView: View {
                 NavigationLink("Downloads") {
                     DownloadsView()
                 }
+                .accessibilityIdentifier("storage.downloads")
             }
         }
         .navigationTitle("Storage")

@@ -53,7 +53,7 @@ struct DownloadsView: View {
                 Section("Queued") {
                     ForEach(queued) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(record.album.name)
+                            Text(record.album.displayName)
                             Text(trackProgressText(for: record))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -66,7 +66,7 @@ struct DownloadsView: View {
                 Section("Queued Playlists") {
                     ForEach(queuedPlaylists) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(record.playlist.name)
+                            Text(record.playlist.displayName)
                             Text(playlistTrackProgressText(for: record))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -79,7 +79,7 @@ struct DownloadsView: View {
                 Section("Downloading") {
                     ForEach(active) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(record.album.name)
+                            Text(record.album.displayName)
                             ProgressView(value: record.state.progress)
                             Text(trackProgressText(for: record))
                                 .font(.caption2)
@@ -100,7 +100,7 @@ struct DownloadsView: View {
                 Section("Downloading Playlists") {
                     ForEach(activePlaylists) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(record.playlist.name)
+                            Text(record.playlist.displayName)
                             ProgressView(value: record.state.progress)
                             Text(playlistTrackProgressText(for: record))
                                 .font(.caption2)
@@ -122,7 +122,7 @@ struct DownloadsView: View {
                     ForEach(completed) { record in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(record.album.name)
+                                Text(record.album.displayName)
                                 Spacer()
                                 if record.pinned {
                                     Image(systemName: "pin.fill")
@@ -135,7 +135,7 @@ struct DownloadsView: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             Button("Delete Download", role: .destructive) {
-                                deleteTarget = .album(id: record.album.id, name: record.album.name)
+                                deleteTarget = .album(id: record.album.id, name: record.album.displayName)
                                 showDeleteDownloadConfirmation = true
                             }
                         }
@@ -147,7 +147,7 @@ struct DownloadsView: View {
                 Section("Saved Playlists") {
                     ForEach(completedPlaylists) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(record.playlist.name)
+                            Text(record.playlist.displayName)
                             Text(environment.downloadManager.savedBytes(for: record).byteCountString)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -155,7 +155,7 @@ struct DownloadsView: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             Button("Delete Playlist Download", role: .destructive) {
-                                deleteTarget = .playlist(id: record.playlist.id, name: record.playlist.name)
+                                deleteTarget = .playlist(id: record.playlist.id, name: record.playlist.displayName)
                                 showDeleteDownloadConfirmation = true
                             }
                         }
@@ -167,8 +167,8 @@ struct DownloadsView: View {
                 Section("Failed") {
                     ForEach(failed) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(record.album.name)
-                            Text(record.state.errorMessage ?? "Download failed")
+                            Text(record.album.displayName)
+                            Text(record.state.localizedErrorMessage ?? String(localized: "Download failed"))
                                 .font(.caption2)
                                 .foregroundStyle(.red)
                         }
@@ -180,8 +180,8 @@ struct DownloadsView: View {
                 Section("Failed Playlists") {
                     ForEach(failedPlaylists) { record in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(record.playlist.name)
-                            Text(record.state.errorMessage ?? "Download failed")
+                            Text(record.playlist.displayName)
+                            Text(record.state.localizedErrorMessage ?? String(localized: "Download failed"))
                                 .font(.caption2)
                                 .foregroundStyle(.red)
                         }
@@ -224,46 +224,38 @@ struct DownloadsView: View {
     private var deleteConfirmationTitle: String {
         switch deleteTarget {
         case .album(_, let name):
-            return "Delete downloaded album \"\(name)\"?"
+            return String(localized: "Delete downloaded album \"\(name)\"?")
         case .playlist(_, let name):
-            return "Delete downloaded playlist \"\(name)\"?"
+            return String(localized: "Delete downloaded playlist \"\(name)\"?")
         case nil:
-            return "Delete download?"
+            return String(localized: "Delete download?")
         }
     }
 
     private func trackProgressText(for record: DownloadRecord) -> String {
         let downloadedCount = record.downloadedTracks.count
         let totalCount = record.tracks.count
-        switch record.state.status {
-        case .queued:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) tracks ready" : "Queued"
-        case .downloading:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) downloaded" : "Downloading"
-        case .downloaded:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) tracks saved" : "Saved"
-        default:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) tracks" : ""
-        }
+        return progressText(completed: downloadedCount, total: totalCount, status: record.state.status)
     }
 
     private func playlistTrackProgressText(for record: PlaylistDownloadRecord) -> String {
         let downloadedCount = record.downloadedTrackIDs.count
         let totalCount = Set(record.tracks.map(\.id)).count
-        switch record.state.status {
-        case .queued:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) tracks ready" : "Queued"
-        case .downloading:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) downloaded" : "Downloading"
-        case .downloaded:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) tracks saved" : "Saved"
-        default:
-            return totalCount > 0 ? "\(downloadedCount)/\(totalCount) tracks" : ""
+        return progressText(completed: downloadedCount, total: totalCount, status: record.state.status)
+    }
+
+    private func progressText(completed: Int, total: Int, status: DownloadStatus) -> String {
+        if total > 0 { return LocalizedFormatting.downloadProgress(completed, total: total) }
+        switch status {
+        case .queued: return String(localized: "Queued")
+        case .downloading: return String(localized: "Downloading")
+        case .downloaded: return String(localized: "Saved")
+        default: return ""
         }
     }
 
     private func speedString(_ bytesPerSecond: Double) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(bytesPerSecond), countStyle: .file) + "/s"
+        LocalizedFormatting.transferRate(bytesPerSecond)
     }
 }
 

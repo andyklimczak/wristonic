@@ -164,9 +164,9 @@ enum SettingsError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL:
-            return "Enter a valid server URL."
+            return String(localized: "Enter a valid server URL.")
         case .missingCredentials:
-            return "Enter a username and password."
+            return String(localized: "Enter a username and password.")
         }
     }
 }

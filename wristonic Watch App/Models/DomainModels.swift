@@ -12,15 +12,15 @@ enum AlbumSortMode: String, CaseIterable, Codable, Identifiable {
     var displayName: String {
         switch self {
         case .alphabeticalByName:
-            return "Name"
+            return String(localized: "Name")
         case .random:
-            return "Random"
+            return String(localized: "Random")
         case .recentlyAdded:
-            return "Recently Added"
+            return String(localized: "Recently Added")
         case .recentlyPlayed:
-            return "Recently Played"
+            return String(localized: "Recently Played")
         case .mostPlayed:
-            return "Most Played"
+            return String(localized: "Most Played")
         }
     }
 
@@ -50,11 +50,11 @@ enum ArtistAlbumSortMode: String, CaseIterable, Codable, Identifiable {
     var displayName: String {
         switch self {
         case .name:
-            return "Name"
+            return String(localized: "Name")
         case .oldestToNewest:
-            return "Oldest to Newest"
+            return String(localized: "Oldest to Newest")
         case .newestToOldest:
-            return "Newest to Oldest"
+            return String(localized: "Newest to Oldest")
         }
     }
 
@@ -109,6 +109,21 @@ struct DownloadState: Codable, Equatable, Hashable {
     var progress: Double
     var errorMessage: String?
     var transferRateBytesPerSecond: Double?
+    /// Stable app error identity; old records still decode and retain their original message.
+    var errorCode: String? = nil
+    var errorDetail: String? = nil
+
+    var localizedErrorMessage: String? {
+        switch errorCode {
+        case "pinnedAlbumsExceedCap": return DownloadError.pinnedAlbumsExceedCap.errorDescription
+        case "storageCapExceeded": return DownloadError.storageCapExceeded.errorDescription
+        case "invalidResponse": return SubsonicClientError.invalidResponse.errorDescription
+        case "requestFailed": return SubsonicClientError.requestFailed.errorDescription
+        case "unsupportedMediaType": return SubsonicClientError.unsupportedMediaType.errorDescription
+        case "missingPayload": return SubsonicClientError.missingPayload(errorDetail ?? "").errorDescription
+        default: return errorMessage
+        }
+    }
 
     init(
         status: DownloadStatus,
@@ -122,6 +137,29 @@ struct DownloadState: Codable, Equatable, Hashable {
         self.transferRateBytesPerSecond = transferRateBytesPerSecond
     }
 
+    static func failure(_ error: Error) -> DownloadState {
+        var state = DownloadState(status: .failed, progress: 0, errorMessage: error.localizedDescription)
+        if let error = error as? DownloadError {
+            switch error {
+            case .pinnedAlbumsExceedCap: state.errorCode = "pinnedAlbumsExceedCap"
+            case .storageCapExceeded: state.errorCode = "storageCapExceeded"
+            }
+            state.errorMessage = nil
+        } else if let error = error as? SubsonicClientError {
+            switch error {
+            case .invalidResponse: state.errorCode = "invalidResponse"
+            case .requestFailed: state.errorCode = "requestFailed"
+            case .unsupportedMediaType: state.errorCode = "unsupportedMediaType"
+            case .missingPayload(let payload):
+                state.errorCode = "missingPayload"
+                state.errorDetail = payload
+            case .server: break // Opaque server text must remain verbatim.
+            }
+            if state.errorCode != nil { state.errorMessage = nil }
+        }
+        return state
+    }
+
     static let notDownloaded = DownloadState(status: .notDownloaded, progress: 0, errorMessage: nil)
 }
 
@@ -129,6 +167,8 @@ struct ArtistSummary: Identifiable, Codable, Hashable {
     var id: String
     var name: String
     var albumCount: Int
+
+    var displayName: String { name.isEmpty ? String(localized: "Unknown Artist") : name }
 }
 
 struct AlbumSummary: Identifiable, Codable, Hashable {
@@ -141,6 +181,9 @@ struct AlbumSummary: Identifiable, Codable, Hashable {
     var duration: TimeInterval?
     var year: Int?
     var createdAt: Date?
+
+    var displayName: String { name.isEmpty ? String(localized: "Unknown Album") : name }
+    var displayArtistName: String { artistName.isEmpty ? String(localized: "Unknown Artist") : artistName }
 }
 
 struct Track: Identifiable, Codable, Hashable {
@@ -156,6 +199,10 @@ struct Track: Identifiable, Codable, Hashable {
     var contentType: String?
     var suffix: String?
     var path: String?
+
+    var displayTitle: String { title.isEmpty ? String(localized: "Unknown Track") : title }
+    var displayArtistName: String { artistName.isEmpty ? String(localized: "Unknown Artist") : artistName }
+    var displayAlbumName: String { albumName.isEmpty ? String(localized: "Unknown Album") : albumName }
 }
 
 struct AlbumDetail: Identifiable, Codable, Hashable {
@@ -174,6 +221,8 @@ struct PlaylistSummary: Identifiable, Codable, Hashable {
     var coverArtID: String?
     var createdAt: Date?
     var changedAt: Date?
+
+    var displayName: String { name.isEmpty ? String(localized: "Untitled Playlist") : name }
 }
 
 struct PlaylistDetail: Identifiable, Codable, Hashable {
@@ -189,6 +238,8 @@ struct InternetRadioStation: Identifiable, Codable, Hashable {
     var streamURL: URL
     var homePageURL: URL?
     var coverArtID: String?
+
+    var displayName: String { name.isEmpty ? String(localized: "Internet Radio") : name }
 }
 
 struct PlaybackHistory: Codable, Hashable {

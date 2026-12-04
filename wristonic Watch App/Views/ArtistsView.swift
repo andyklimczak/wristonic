@@ -8,7 +8,7 @@ struct ArtistsView: View {
 
     private var groupedArtists: [(key: String, artists: [ArtistSummary])] {
         let grouped = Dictionary(grouping: artists) { artist in
-            sectionKey(for: artist.name)
+            sectionKey(for: artist.displayName)
         }
 
         return grouped.keys.sorted(by: sectionOrder).map { key in
@@ -28,7 +28,7 @@ struct ArtistsView: View {
                 Text(errorMessage)
                     .foregroundStyle(.red)
             } else if artists.isEmpty {
-                Text(environment.settingsStore.settings.offlineOnly ? "No downloaded artists." : "No artists found.")
+                Text(environment.settingsStore.settings.offlineOnly ? String(localized: "No downloaded artists.") : String(localized: "No artists found."))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(groupedArtists, id: \.key) { section in
@@ -39,6 +39,7 @@ struct ArtistsView: View {
                             } label: {
                                 ArtistListRowView(artist: artist)
                             }
+                            .accessibilityIdentifier("artist.\(artist.id)")
                         }
                     }
                 }
@@ -240,10 +241,11 @@ struct ArtistDetailView: View {
                             isCurrentPlaying: environment.playbackCoordinator.currentAlbum?.id == album.id
                         )
                     }
+                    .accessibilityIdentifier("album.\(album.id)")
                 }
             }
         }
-        .navigationTitle(artist.name)
+        .navigationTitle(artist.displayName)
         .task {
             await loadAlbums()
         }

@@ -16,7 +16,7 @@ struct PlaylistsView: View {
                 Text(errorMessage)
                     .foregroundStyle(.red)
             } else if playlists.isEmpty {
-                Text(offlineOnly ? "No cached playlists." : "No playlists found.")
+                Text(offlineOnly ? String(localized: "No cached playlists.") : String(localized: "No playlists found."))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(playlists) { playlist in
@@ -30,6 +30,7 @@ struct PlaylistsView: View {
                             isCurrentPlaying: environment.playbackCoordinator.currentPlaylist?.id == playlist.id
                         )
                     }
+                    .accessibilityIdentifier("playlist.\(playlist.id)")
                 }
             }
         }
@@ -106,7 +107,7 @@ struct PlaylistDetailView: View {
                 ProgressView()
             }
         }
-        .navigationTitle(initialPlaylist?.name ?? "Playlist")
+        .navigationTitle(initialPlaylist?.displayName ?? String(localized: "Playlist"))
         .task(id: playlistID) {
             await loadPlaylist()
         }
@@ -155,7 +156,7 @@ struct PlaylistDetailView: View {
                 VStack(alignment: .center, spacing: 3) {
                     HStack(spacing: 6) {
                         DownloadIndicatorView(isVisible: environment.downloadManager.hasLocalContent(playlistID: playlist.id))
-                        Text(playlist.name)
+                        Text(playlist.displayName)
                             .font(.headline)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -198,7 +199,7 @@ struct PlaylistDetailView: View {
             if state.status == .downloading || state.status == .queued {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressView(value: state.progress) {
-                        Text(state.status == .queued ? "Queued" : "Downloading")
+                        Text(state.status == .queued ? String(localized: "Queued") : String(localized: "Downloading"))
                     }
 
                     Text(downloadProgressText(for: playlistDetail))
@@ -213,7 +214,7 @@ struct PlaylistDetailView: View {
                 }
             } else {
                 let offlineOnly = environment.settingsStore.settings.offlineOnly
-                Button(environment.downloadManager.hasLocalContent(playlistID: playlistDetail.playlist.id) ? "Redownload Playlist" : "Download Playlist") {
+                Button(environment.downloadManager.hasLocalContent(playlistID: playlistDetail.playlist.id) ? String(localized: "Redownload Playlist") : String(localized: "Download Playlist")) {
                     environment.downloadManager.enqueue(playlistDetail: playlistDetail)
                 }
                 .disabled(offlineOnly)
@@ -246,9 +247,9 @@ struct PlaylistDetailView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(track.title)
+                            Text(track.displayTitle)
                                 .lineLimit(1)
-                            Text(track.albumName)
+                            Text(track.displayAlbumName)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -315,11 +316,11 @@ struct PlaylistDetailView: View {
     }
 
     private func summaryDetailText(for playlist: PlaylistSummary) -> String? {
-        playlist.songCount > 0 ? trackCountText(playlist.songCount) : "Loading tracks"
+        playlist.songCount > 0 ? trackCountText(playlist.songCount) : String(localized: "Loading tracks")
     }
 
     private func trackCountText(_ count: Int) -> String {
-        "\(count) track\(count == 1 ? "" : "s")"
+        LocalizedFormatting.tracks(count)
     }
 
     private func downloadProgressText(for playlistDetail: PlaylistDetail) -> String {
@@ -330,10 +331,10 @@ struct PlaylistDetailView: View {
         let downloadedCount = record.downloadedTrackIDs.count
         let totalCount = Set(playlistDetail.tracks.map(\.id)).count
         guard totalCount > 0 else {
-            return record.state.status == .queued ? "Waiting to start" : "Preparing download"
+            return record.state.status == .queued ? String(localized: "Waiting to start") : String(localized: "Preparing download")
         }
 
-        return "\(downloadedCount)/\(totalCount) downloaded"
+        return LocalizedFormatting.downloadProgress(downloadedCount, total: totalCount)
     }
 
     private func downloadSpeedText(for playlistID: String) -> String? {
@@ -345,7 +346,7 @@ struct PlaylistDetailView: View {
             return nil
         }
 
-        return ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file) + "/s"
+        return LocalizedFormatting.transferRate(speed)
     }
 }
 
@@ -362,7 +363,7 @@ private struct PlaylistRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     DownloadIndicatorView(isVisible: isDownloaded)
-                    Text(playlist.name)
+                    Text(playlist.displayName)
                         .lineLimit(1)
                 }
 
@@ -386,11 +387,11 @@ private struct PlaylistRowView: View {
 
     private var detailText: String {
         if playlist.songCount > 0 {
-            return "\(playlist.songCount) track\(playlist.songCount == 1 ? "" : "s")"
+            return LocalizedFormatting.tracks(playlist.songCount)
         }
         if let owner = playlist.owner, !owner.isEmpty {
             return owner
         }
-        return "Playlist"
+        return String(localized: "Playlist")
     }
 }

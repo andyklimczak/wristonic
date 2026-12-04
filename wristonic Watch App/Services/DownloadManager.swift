@@ -369,7 +369,7 @@ final class DownloadManager: ObservableObject {
                 } catch {
                     guard !Task.isCancelled else { return }
                     if records.indices.contains(index) {
-                        records[index].state = DownloadState(status: .failed, progress: 0, errorMessage: error.localizedDescription)
+                        records[index].state = DownloadState.failure(error)
                         persist()
                     }
                 }
@@ -382,7 +382,7 @@ final class DownloadManager: ObservableObject {
                 } catch {
                     guard !Task.isCancelled else { return }
                     if playlistRecords.indices.contains(index) {
-                        playlistRecords[index].state = DownloadState(status: .failed, progress: 0, errorMessage: error.localizedDescription)
+                        playlistRecords[index].state = DownloadState.failure(error)
                         persist()
                     }
                 }
@@ -913,9 +913,9 @@ enum DownloadError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .pinnedAlbumsExceedCap:
-            return "Pinned albums already exceed the size limit. Increase the cap or unpin some downloads."
+            return String(localized: "Pinned albums already exceed the size limit. Increase the cap or unpin some downloads.")
         case .storageCapExceeded:
-            return "The size limit would be exceeded by this download."
+            return String(localized: "The size limit would be exceeded by this download.")
         }
     }
 }

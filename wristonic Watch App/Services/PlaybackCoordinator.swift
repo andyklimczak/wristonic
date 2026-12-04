@@ -36,9 +36,9 @@ private enum TrackPlaybackError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .offline: return "This track is not downloaded."
-        case .incompleteTrack: return "The audio ended before the track finished."
-        case .checkpointUnavailable: return "Unable to resume at the previous position."
+        case .offline: return String(localized: "This track is not downloaded.")
+        case .incompleteTrack: return String(localized: "The audio ended before the track finished.")
+        case .checkpointUnavailable: return String(localized: "Unable to resume at the previous position.")
         }
     }
 }
@@ -69,7 +69,7 @@ private enum AudioSessionActivationError: LocalizedError {
     case notActivated
 
     var errorDescription: String? {
-        "Session activation failed."
+        String(localized: "Session activation failed.")
     }
 }
 
@@ -757,12 +757,12 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         }
         let message: String
         if attemptedRecovery {
-            message = "Unable to resume \(track.title) at its previous position."
+            message = String(localized: "Unable to resume \(track.displayTitle) at its previous position.")
                 + (error.map { " \($0.localizedDescription)" } ?? "")
         } else if trackSource?.kind == .saved || trackSource?.kind == .cached {
-            message = "The saved file for \(track.title) cannot be played. Go online and download it again."
+            message = String(localized: "The saved file for \(track.displayTitle) cannot be played. Go online and download it again.")
         } else {
-            message = error?.localizedDescription ?? "Unable to play \(track.title)."
+            message = error?.localizedDescription ?? String(localized: "Unable to play \(track.displayTitle).")
         }
         failPlayback(message)
     }
@@ -829,8 +829,8 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
 
     private func friendlyAudioSessionMessage(for error: Error) -> String {
         let message = error.localizedDescription
-        if message.localizedCaseInsensitiveContains("session activation failed") {
-            return "Connect Bluetooth audio and try again."
+        if error is AudioSessionActivationError || message.localizedCaseInsensitiveContains("session activation failed") {
+            return String(localized: "Connect Bluetooth audio and try again.")
         }
         return message
     }
@@ -939,8 +939,8 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
     private func refreshNowPlayingInfo() {
         if let station = currentRadioStation {
             var info: [String: Any] = [
-                MPMediaItemPropertyTitle: station.name,
-                MPMediaItemPropertyArtist: "Internet Radio",
+                MPMediaItemPropertyTitle: station.displayName,
+                MPMediaItemPropertyArtist: String(localized: "Internet Radio"),
                 MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
                 MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
             ]
@@ -959,9 +959,9 @@ final class PlaybackCoordinator: NSObject, ObservableObject {
         }
 
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: track.artistName,
-            MPMediaItemPropertyAlbumTitle: track.albumName,
+            MPMediaItemPropertyTitle: track.displayTitle,
+            MPMediaItemPropertyArtist: track.displayArtistName,
+            MPMediaItemPropertyAlbumTitle: track.displayAlbumName,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyPlaybackQueueIndex: currentIndex,
